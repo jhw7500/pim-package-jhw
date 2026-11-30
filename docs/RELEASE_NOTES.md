@@ -26,6 +26,20 @@
   them like every other base key. The boolean keys must be `true` or `false`, and `subsampling`
   must be an integer. An integer other than 444, 422 or 420 passes the check; gstApp logs a
   warning and uses 444.
+- **Replacing the whole configuration file.** A configuration file without the four keys (any
+  format older than 1.0.0.5) is rejected by the runtime configuration check with
+  `runtime.VHL_CAM.g2d_crop is required`. If such a file is in `/root/shared_v` at the next start,
+  the camera service does not start. On a development board `cam-operate` stayed `activating`,
+  the runtime configuration document and gstApp were absent, and `local0.log` had only a
+  `RUNTIME_UNAVAILABLE` line without the reason. `update_edgeconf`, which adds the missing keys,
+  runs only at package installation (postinst, `install_deb.sh`) and in the factory
+  initialisation scripts. After the package is installed, run `update_edgeconf` and reboot
+  whenever an older-format file has been put in place, for example by a remote configuration
+  upload (vsd `UPLOAD_CONFIG`) or by restoring a backup. This procedure was run on a development
+  board with a 1.0.0.4-format file: the cameras started and the configuration equalled the one
+  right after the upgrade. The 0.6.3.3-format base template also passes the check after
+  `update_edgeconf`. Not filling a missing key with a default is the same behaviour as 1.0.0.4,
+  where a 0.6.3.3-format file is rejected with `runtime.VHL_CAM.i2c2.crop_enable is required`.
 - **Behaviour change.** With the defaults, capture pictures stay 4:4:4. The channel crop is now
   done by G2D in both the capture path and the recording path, which lowers CPU use. Setting the
   two `g2d_crop` keys to `false` brings back the previous path.
