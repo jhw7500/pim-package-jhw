@@ -180,6 +180,7 @@
       "tmp_path": "/dev/shm",
       "sd_tmp_path": "/mnt/sd_cam/tmp",
       "final_path": "/mnt/sd_cam",
+      "g2d_crop": true,
       "queue_tune": {
          "main_src_time_ms": 300,
          "enc_src_time_ms": 300,
@@ -197,7 +198,10 @@
          "response": true,
          "path": "/dev/shm/capture",
          "queue_size": 30,
-         "instant": 0
+         "instant": 0,
+         "subsampling": 444,
+         "g2d_crop": true,
+         "direct_yuv": false
       },
       "rtsp_tune": {
          "rtsp_factory_latency_ms": 200,

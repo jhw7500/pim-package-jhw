@@ -206,6 +206,49 @@ class RuntimeConfigTests(unittest.TestCase):
         relative_path["VHL_CAM"]["tmp_path"] = "relative/path"
         self.assert_publish_rejected_without_change(relative_path)
 
+    def test_capture_keys_are_required_typed_and_subsampling_is_any_integer(self) -> None:
+        capture_keys = (
+            ("capture", "subsampling"),
+            ("capture", "g2d_crop"),
+            ("capture", "direct_yuv"),
+            (None, "g2d_crop"),
+        )
+
+        def with_value(parent, key, value):
+            document = self.candidate().document
+            holder = document["VHL_CAM"] if parent is None else document["VHL_CAM"][parent]
+            if value is KeyError:
+                del holder[key]
+            else:
+                holder[key] = value
+            return document
+
+        # The base-derived document validates with the defaults.
+        base = self.candidate().document
+        runtime.validate_runtime(base)
+        self.assertEqual(444, base["VHL_CAM"]["capture"]["subsampling"])
+        self.assertIs(True, base["VHL_CAM"]["capture"]["g2d_crop"])
+        self.assertIs(False, base["VHL_CAM"]["capture"]["direct_yuv"])
+        self.assertIs(True, base["VHL_CAM"]["g2d_crop"])
+
+        for parent, key in capture_keys:
+            with self.subTest(missing=key, parent=parent):
+                with self.assertRaises(runtime.ConfigError):
+                    runtime.validate_runtime(with_value(parent, key, KeyError))
+        for parent, key in capture_keys[1:]:
+            with self.subTest(integer_for_boolean=key, parent=parent):
+                with self.assertRaises(runtime.ConfigError):
+                    runtime.validate_runtime(with_value(parent, key, 1))
+        for label, value in (("string", "420"), ("boolean", True)):
+            with self.subTest(subsampling=label):
+                with self.assertRaises(runtime.ConfigError):
+                    runtime.validate_runtime(with_value("capture", "subsampling", value))
+        # 411 is not a chroma mode gstApp knows; the check passes it on and
+        # gstApp logs a warning and uses 444.
+        for value in (444, 422, 420, 411):
+            with self.subTest(subsampling=value):
+                runtime.validate_runtime(with_value("capture", "subsampling", value))
+
     def test_stage_result_contains_only_source_path_and_mtime(self) -> None:
         selected = self.write_edge("edgeconf_current.json", mtime_ns=100)
         candidate_path = self.root / "candidate.json"
