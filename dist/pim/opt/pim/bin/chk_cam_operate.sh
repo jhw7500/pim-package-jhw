@@ -98,17 +98,18 @@ SYSFS_LINK_I2C1="/sys/bus/i2c/devices/1-0048/link_status"
 # 드라이버 sysfs에서 disconnect 비트마스크 읽기
 # bit0=ch0, bit1=ch1, bit2=ch2, bit3=ch3
 read_driver_disconnect() {
-    local m2 m1
-    m2=$(cat "$SYSFS_LINK_I2C2" 2>/dev/null | tr -d '\n')
-    m1=$(cat "$SYSFS_LINK_I2C1" 2>/dev/null | tr -d '\n')
+    local m2="" m1=""
+    # 내장 read 로 한 번에 읽는다(4096자까지): 예전의 cat | tr -d '\n' 과 같은 문자열이고 프로세스를 띄우지 않는다.
+    { read -r -N 4096 m2 < "$SYSFS_LINK_I2C2"; } 2>/dev/null; m2=${m2//$'\n'/}
+    { read -r -N 4096 m1 < "$SYSFS_LINK_I2C1"; } 2>/dev/null; m1=${m1//$'\n'/}
     [ -z "$m2" ] || [ "$m2" -lt 0 ] 2>/dev/null && m2=0
     [ -z "$m1" ] || [ "$m1" -lt 0 ] 2>/dev/null && m1=0
     echo $((m2 | m1))
 }
 
 get_cam_disconnect_flag() {
-    local v
-    v=$(cat "$BG_FLAG_FILE" 2>/dev/null | tr -d '\n')
+    local v=""
+    { read -r -N 4096 v < "$BG_FLAG_FILE"; } 2>/dev/null; v=${v//$'\n'/}
     if [[ ! "$v" =~ ^[0-9]+$ ]]; then
         echo 0
         return 0
@@ -415,9 +416,14 @@ maybe_init_cam_on_disconnect() {
         if [ -f "$DISCONNECT_INIT_CAM_STATE_FILE" ]; then
             logger -p local0.notice "[$KEY][$tag:$LINENO] disconnect state cleared (flag=$cam_disconnect_flag drv=$drv_disc)"
         fi
-        rm -f "$DISCONNECT_INIT_CAM_STATE_FILE" 2>/dev/null
+        # 평상시에는 지울 것이 없다 — 파일이 있을 때만 rm 을 띄운다.
+        if [ -e "$DISCONNECT_INIT_CAM_STATE_FILE" ] || [ -L "$DISCONNECT_INIT_CAM_STATE_FILE" ]; then
+            rm -f "$DISCONNECT_INIT_CAM_STATE_FILE" 2>/dev/null
+        fi
         # 연결이 회복됐으므로 다음 episode 를 위해 에스컬레이션 이력도 지운다.
-        rm -f "$DISCONNECT_REBOOT_FLAG" 2>/dev/null
+        if [ -e "$DISCONNECT_REBOOT_FLAG" ] || [ -L "$DISCONNECT_REBOOT_FLAG" ]; then
+            rm -f "$DISCONNECT_REBOOT_FLAG" 2>/dev/null
+        fi
         return 1
     fi
 
@@ -1917,7 +1923,8 @@ do
     fi
 
     #if [ -e "$FILE_" ]; then
-    startTime=$(cat $FILE_ 2>/dev/null| tr -d '\n' 2>/dev/null)
+    startTime=""
+    { read -r -N 4096 startTime < "$FILE_"; } 2>/dev/null; startTime=${startTime//$'\n'/}
     #startTime=$(cat "$FILE_" 2>/dev/null | tr -d '\n' | sed 's/:[0-9][0-9]$/:00/')
 	if [ -n "$startTime"  ]; then
         timer=0

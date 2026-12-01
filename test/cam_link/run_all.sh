@@ -32,6 +32,7 @@ TESTS=(
     initcam_modprobe_test.sh
     flag_e2e_test.sh
     check_loop_fork_test.sh
+    monitor_read_fork_test.sh
     disconnect_log_test.sh
     mcp4018_addr_test.sh
     frame_sync_test.sh
