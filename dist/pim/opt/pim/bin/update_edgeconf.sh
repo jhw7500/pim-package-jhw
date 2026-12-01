@@ -217,6 +217,10 @@ jq --argjson key0 "$capture_en" --argjson key1 0 --argjson key2 200 '.VHL_CAM.ca
 | .VHL_CAM.capture |= (if .path == null then .path = "/dev/shm/capture" else . end)
 | .VHL_CAM.capture |= (if .queue_size == null then .queue_size = 30 else . end)
 | .VHL_CAM.capture |= (if .instant == null then .instant = 0 else . end)
+| .VHL_CAM.capture |= (if .subsampling == null then .subsampling = 444 else . end)
+| .VHL_CAM.capture |= (if .g2d_crop == null then .g2d_crop = true else . end)
+| .VHL_CAM.capture |= (if .direct_yuv == null then .direct_yuv = false else . end)
+| .VHL_CAM |= (if .g2d_crop == null then .g2d_crop = true else . end)
 ' "$FILE_JSON" > "$TMP_JSON" && mv "$TMP_JSON" "$FILE_JSON"
 
 jq '.VHL_CAM.queue_tune |= (if .main_src_time_ms == null then .main_src_time_ms = 300 else . end)

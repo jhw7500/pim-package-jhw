@@ -4,13 +4,13 @@
   "binaries": [
     {
       "path": "dist/pim/usr/local/bin/gstApp",
-      "sha256": "7b7314b21c92c224c252d0465dbd25face50fd67ae2d45572fea316d5e999126",
-      "size": 2128048,
+      "sha256": "ad38a42cb3bca1ffb0ad0129121f01a1e8e7e5494b2db12761b339b0494863ad",
+      "size": 2223824,
       "mode": "100755",
       "arch": "aarch64",
       "source": {
         "repo": "jhw7500/gstApp",
-        "commit": "973b1d7",
+        "commit": "1a07588",
         "build": "./make-for-imx8 (Yocto SDK 5.10-hardknott, cortexa53-crypto-poky-linux)"
       },
       "required_strings": [
@@ -21,9 +21,12 @@
         "MAX9296_CROP",
         "MAX9296_EXPOSURE",
         "/run/lock/gstapp-camera.lock",
-        "/run/pim-camera/config/pim_runtime.json"
+        "/run/pim-camera/config/pim_runtime.json",
+        "direct_yuv",
+        "g2d_crop",
+        "subsampling"
       ],
-      "note": "MAX9296 병렬 prepare와 edgeconf 기반 640x360/crop 제어 통합본이다. crop_enable, 공통 dz, 채널별 dz_x/dz_y를 prepare 전에 원자 적용하고 single-camera에서는 실제 활성 슬롯으로 AE/gain/exposure를 전달한다. 31~120 FPS manual exposure는 경고 후 JSON seed를 적용하고 AE auto는 seed를 생략한다. HD/FHD 30 FPS와 360p 120 FPS 상한을 제어 I2C 전에 preflight한다. malformed edgeconf 배열은 기동 시 거부한다. required_strings의 MAX9296_PREPARE, MAX9296_CROP, MAX9296_EXPOSURE, owner lock 경로가 빠진 바이너리는 이 계약을 제공하지 않는다. camera-health v1 producer도 유지한다. 2026-09-15 갱신: gstApp master 41b02dd 기준. 설정 접근자를 목적지 타입별로 분리해(json_get_string/json_get_bool) 값 타입이 틀릴 때 목적지를 다른 폭으로 쓰던 메모리 손상을 없앴다(이슈 #116). 재파싱 시 이전 문서를 붙들어 dangling 을 없앤 이슈 #112 수정도 포함한다."
+      "note": "MAX9296 병렬 prepare와 edgeconf 기반 640x360/crop 제어 통합본이다. crop_enable, 공통 dz, 채널별 dz_x/dz_y를 prepare 전에 원자 적용하고 single-camera에서는 실제 활성 슬롯으로 AE/gain/exposure를 전달한다. 31~120 FPS manual exposure는 경고 후 JSON seed를 적용하고 AE auto는 seed를 생략한다. HD/FHD 30 FPS와 360p 120 FPS 상한을 제어 I2C 전에 preflight한다. malformed edgeconf 배열은 기동 시 거부한다. required_strings의 MAX9296_PREPARE, MAX9296_CROP, MAX9296_EXPOSURE, owner lock 경로가 빠진 바이너리는 이 계약을 제공하지 않는다. camera-health v1 producer도 유지한다. 2026-09-15 갱신: gstApp master 41b02dd 기준. 설정 접근자를 목적지 타입별로 분리해(json_get_string/json_get_bool) 값 타입이 틀릴 때 목적지를 다른 폭으로 쓰던 메모리 손상을 없앴다(이슈 #116). 재파싱 시 이전 문서를 붙들어 dangling 을 없앤 이슈 #112 수정도 포함한다. 1a07588 은 캡처 키 subsampling / g2d_crop / direct_yuv, 인코더 경로 g2d_crop 키, 한 쌍에 채널 하나만 켠 turbo 캡처 충돌(crash) 수정을 더한다."
     },
     {
       "path": "dist/pim/opt/pim/driver/max9296.ko",

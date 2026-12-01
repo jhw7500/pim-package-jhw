@@ -1,5 +1,66 @@
 # PIM Package Release Notes
 
+## Unreleased (2026-11-30)
+
+### 1.0.0.5 — edgeconf carries the capture chroma, G2D crop and direct YUV keys; gstApp updated (issue #268)
+
+- Package version is `1.0.0.5`. `dpkg --compare-versions 1.0.0.5 gt 1.0.0.4` is true.
+- The change history in `DEBIAN/control` has a `1.0.0.5` line.
+- **Four new edgeconf keys.** With the defaults, capture pictures keep 4:4:4 as in 1.0.0.4. An
+  operator edits the device configuration by hand to choose other values.
+  - `VHL_CAM.capture.subsampling`: integer, default `444`. Chooses the JPEG chroma subsampling of
+    turbo capture: `444`, `422` or `420`.
+  - `VHL_CAM.capture.g2d_crop`: boolean, default `true`. In a two-channel pair, G2D crops the
+    capture channel instead of a CPU copy.
+  - `VHL_CAM.g2d_crop`: boolean, default `true`. The same for the recording and streaming
+    encoder path.
+  - `VHL_CAM.capture.direct_yuv`: boolean, default `false`. Turbo capture compresses the camera
+    YUV without RGB conversion. When on, a `444` request is stored as 4:2:2 and picture contrast
+    differs from before.
+- **Base template and upgrade.** The four keys are in `edgeconf_pim_base.json`, and
+  `update_edgeconf` adds only the keys that are missing. It never overwrites an existing value,
+  including an explicit `false`. A fresh install, a board upgraded from 1.0.0.4 and a board
+  upgraded from a 0.6.3.3-format configuration (`VHL_CAM.capture` a bare boolean) all get the
+  same defaults.
+- **Runtime configuration check.** The keys are part of the base template, so the check requires
+  them like every other base key. The boolean keys must be `true` or `false`, and `subsampling`
+  must be an integer. An integer other than 444, 422 or 420 passes the check; gstApp logs a
+  warning and uses 444.
+- **Replacing the whole configuration file.** A configuration file without the four keys (any
+  format older than 1.0.0.5) is rejected by the runtime configuration check with
+  `runtime.VHL_CAM.g2d_crop is required`. If such a file is in `/root/shared_v` at the next start,
+  the camera service does not start. On a development board `cam-operate` stayed `activating`,
+  the runtime configuration document and gstApp were absent, and `local0.log` had only a
+  `RUNTIME_UNAVAILABLE` line without the reason. `update_edgeconf`, which adds the missing keys,
+  runs only at package installation (postinst, `install_deb.sh`) and in the factory
+  initialisation scripts. After the package is installed, run `update_edgeconf` and reboot
+  whenever an older-format file has been put in place, for example by a remote configuration
+  upload (vsd `UPLOAD_CONFIG`) or by restoring a backup. This procedure was run on a development
+  board with a 1.0.0.4-format file: the cameras started and the configuration equalled the one
+  right after the upgrade. The 0.6.3.3-format base template also passes the check after
+  `update_edgeconf`. Not filling a missing key with a default is the same behaviour as 1.0.0.4,
+  where a 0.6.3.3-format file is rejected with `runtime.VHL_CAM.i2c2.crop_enable is required`.
+- **Behaviour change.** With the defaults, capture pictures stay 4:4:4. The channel crop is now
+  done by G2D in both the capture path and the recording path, which lowers CPU use. Setting the
+  two `g2d_crop` keys to `false` brings back the previous path.
+- **gstApp `973b1d7` → `1a07588`.** Fixes a crash (SIGSEGV) that a turbo capture request caused
+  when only one channel of a pair was enabled. The other changes are:
+  - the capture chroma subsampling key (PR #154) and the default back to 4:4:4 (PR #162);
+  - G2D crop for the capture channel (PR #159) and for the encoder path (PR #161);
+  - the direct YUV compression option (PR #163).
+- **Measured** on one development board with the application started alone. The numbers are
+  copied from `docs/CAPTURE_OPTIMIZATIONS.md` in gstApp:
+  - Recording, 1080p 15 fps, four channels, HEVC (section 7): gstApp CPU 82.2% with
+    `VHL_CAM.g2d_crop` `false` and 16.7% with `true` (one core = 100%).
+  - Capture chroma (section 5), 1920x1080 15 fps per channel, gstApp CPU: two channels 196%
+    at 4:4:4, 159% at 4:2:2, 138% at 4:2:0; four channels 378%, 304% and 263%.
+  - Direct YUV (section 8), capture only, 1920x1080 10 fps, four channels: with `subsampling`
+    420, `direct_yuv` `false` 157.9% and 157.3%, `true` 142.8% and 142.9% (two runs each); with
+    444 requested, `false` 245.5% (stored as 4:4:4) and `true` 175.6% (stored as 4:2:2).
+- Apart from gstApp, `max9296.ko` (`172a76a`), `hantro_vc8000e_ext.ko` (`c37edf1`) and the
+  GStreamer replacement libraries are the same as in 1.0.0.4. The ord, vcm and vsd sources
+  did not change either.
+
 ## Unreleased (2026-11-26)
 
 ### 1.0.0.4 — the per-channel camera error flag clears after the link recovers (follow-up to issue #192)

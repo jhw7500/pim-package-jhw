@@ -15,7 +15,7 @@
   "NETWORK": { "used", "WLAN0", "ETH0", "ETH1" },
   "SENSORS": { "ACC", "ADC", "ETHERCAT" },
   "VHL_CAM": {
-    "<top-level: cam_*, fps, paths, ...>",
+    "<top-level: cam_*, fps, paths, g2d_crop, ...>",
     "queue_tune", "capture", "rtsp_tune",
     "i2c2": { "exp_time", "ch0", "ch1" },
     "i2c1": { "exp_time", "ch2", "ch3" }
@@ -126,6 +126,7 @@
 │ final_path           │ 경로              │ 최종 저장 경로 (예: "/mnt/sd_cam")                 │
 │ log_level            │ 0~7               │ VHL_CAM 계열 로그 레벨                             │
 │ debug_level          │ 0~                │ 디버그 레벨                                        │
+│ g2d_crop             │ true/false        │ 기본 true. 녹화·스트리밍 채널 잘라내기를 G2D가 함  │
 └──────────────────────┴───────────────────┴────────────────────────────────────────────────────┘
 ```
 
@@ -171,6 +172,9 @@ GStreamer 파이프라인 큐 튜닝.
 │ path         │ 경로               │ 캡처 임시 저장 경로                           │
 │ queue_size   │ 정수 (예: 30)      │ 캡처 큐 크기                                  │
 │ instant      │ 0 / 1 / 2          │ 위상지연 제거 모드 (0=off,1=ref,2=copy) ↓     │
+│ subsampling  │ 444 / 422 / 420    │ 기본 444. turbo JPEG 색차 서브샘플링 ↓        │
+│ g2d_crop     │ true/false         │ 기본 true. 캡처 채널 잘라내기를 G2D가 함 ↓    │
+│ direct_yuv   │ true/false         │ 기본 false. 카메라 YUV를 바로 압축 ↓          │
 └──────────────┴────────────────────┴───────────────────────────────────────────────┘
 ```
 
@@ -178,8 +182,21 @@ GStreamer 파이프라인 큐 튜닝.
 ```json
 "capture": { "enable": true, "delay": 0, "timeout": 1000,
              "record": true, "rtsp": true,
-             "encoder": "turbo", "quality": 85 }
+             "encoder": "turbo", "quality": 85,
+             "subsampling": 444, "g2d_crop": true, "direct_yuv": false }
 ```
+
+### subsampling / g2d_crop / direct_yuv — 캡처 색차·G2D 잘라내기·직접 압축
+
+gstApp이 `.VHL_CAM.capture.subsampling`, `.g2d_crop`, `.direct_yuv`를 직접 읽습니다. 세 키 모두 기본값에서는 1.0.0.4와 같은 캡처 화질(4:4:4)을 냅니다. 설치와 업그레이드는 누락된 키만 기본값으로 채우고 이미 있는 값(명시한 `false` 포함)은 덮어쓰지 않습니다. 값을 바꾸려면 장비의 edgeconf를 직접 고칩니다.
+
+| 키 | 형식 | 기본값 | 가능한 값 | 설명 |
+|---|---|---|---|---|
+| `subsampling` | 정수 | 444 | 444 / 422 / 420 | turbo 캡처의 JPEG 색차 서브샘플링. 422·420은 CPU를 덜 쓴다. 다른 정수는 설정 검증을 통과하지만 gstApp이 경고를 남기고 444로 쓴다. 문자열·true/false는 검증에서 거부된다. |
+| `capture.g2d_crop` | true/false | true | true / false | 두 카메라가 한 프레임으로 오는 2채널 쌍에서 캡처 채널을 CPU 복사 대신 G2D가 잘라낸다. false면 이전의 `videocrop` 경로. 쌍에 채널이 하나뿐이면 효과 없음. |
+| `capture.direct_yuv` | true/false | false | true / false | turbo 캡처가 카메라 YUV를 RGB 변환 없이 압축한다. 켜면 444 요청은 4:2:2로 저장되고 사진의 명암이 이전과 다르다. 2채널 쌍·turbo·`capture.g2d_crop` true·`capture.instant` 0일 때만 적용되고, 아니면 false와 같게 동작한다. |
+
+JSON 불리언은 `true`/`false`여야 하며 `1`/`0` 정수는 설정 검증에서 거부됩니다. 이 키들은 `capture.enable`이 true일 때만 gstApp이 읽습니다.
 
 ### instant — 캡처 위상 지연 제거 (0/1/2)
 
@@ -390,7 +407,8 @@ RTSP 스트림 튜닝.
   이 보드의 활성 AR0234에서 128은 실제 CSI 전달률을 크게 낮췄으므로 설치/보강이
   운영자가 지정한 0을 덮어쓰지 않는다.
 - `i2c[12].exp_time` 누락 → `10000`
-- `queue_tune` / `rtsp_tune` / `capture`의 누락 키 → 기본값 자동 채움
+- `queue_tune` / `rtsp_tune` / `capture`의 누락 키 → 기본값 자동 채움 (`capture.subsampling` 444, `capture.g2d_crop` true, `capture.direct_yuv` false 포함)
+- `VHL_CAM.g2d_crop` 누락 → `true`
 - `app` → `"gstApp"`로 강제
 
 구식 평탄 키(`bitrate`, `cam_chN`, `chN.exp_time`, `vflip`/`hflip` 최상위 등)는 부팅 시 자동 삭제됩니다 — 적어도 사라집니다.

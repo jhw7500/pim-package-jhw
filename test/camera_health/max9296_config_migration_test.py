@@ -49,6 +49,69 @@ def controls(document: dict, bus: str, channel: str) -> tuple:
     )
 
 
+CAPTURE_KEYS = {"subsampling": 444, "g2d_crop": True, "direct_yuv": False}
+
+
+def strip_capture_keys(document: dict) -> dict:
+    for key in CAPTURE_KEYS:
+        document["VHL_CAM"]["capture"].pop(key)
+    document["VHL_CAM"].pop("g2d_crop")
+    return document
+
+
+def operator_edits(document: dict) -> dict:
+    camera = document["VHL_CAM"]
+    camera["fps"] = 7
+    camera["vhl_name"] = "operator-name"
+    camera["capture"]["enable"] = True
+    camera["capture"]["quality"] = 60
+    camera["capture"]["path"] = "/operator/capture"
+    return document
+
+
+def capture_keys(document: dict) -> dict:
+    capture = document["VHL_CAM"]["capture"]
+    found = {key: capture[key] for key in CAPTURE_KEYS}
+    found["vhl_g2d_crop"] = document["VHL_CAM"]["g2d_crop"]
+    return found
+
+
+def check_capture_key_migration() -> None:
+    defaults = {**CAPTURE_KEYS, "vhl_g2d_crop": True}
+    base = json.loads(BASE.read_text(encoding="utf-8"))
+    assert capture_keys(base) == defaults, "base does not carry the capture key defaults"
+
+    # (a) 1.0.0.4 format: base without the four keys, other values edited.
+    # The expectation is the same document migrated with the keys present,
+    # so only the four keys may differ and nothing else may be touched.
+    old = strip_capture_keys(operator_edits(json.loads(BASE.read_text(encoding="utf-8"))))
+    migrated = migrate(old)
+    assert capture_keys(migrated) == defaults, "1.0.0.4 document did not get the four defaults"
+    expected = migrate(operator_edits(json.loads(BASE.read_text(encoding="utf-8"))))
+    assert migrated == expected, "1.0.0.4 migration changed a value other than the four keys"
+    assert migrated["VHL_CAM"]["fps"] == 7 and migrated["VHL_CAM"]["capture"]["quality"] == 60
+
+    # (b) 0.6.3.3 format: VHL_CAM.capture is a bare boolean.
+    legacy = strip_capture_keys(json.loads(BASE.read_text(encoding="utf-8")))
+    legacy["VHL_CAM"]["capture"] = True
+    migrated = migrate(legacy)
+    assert capture_keys(migrated) == defaults, "0.6.3.3 document did not get the four defaults"
+    assert migrated["VHL_CAM"]["capture"]["enable"] is True, "bare capture boolean was not kept as enable"
+
+    # (c) operator-set values survive, including explicit false.
+    chosen = json.loads(BASE.read_text(encoding="utf-8"))
+    chosen["VHL_CAM"]["capture"].update(subsampling=420, g2d_crop=False, direct_yuv=True)
+    chosen["VHL_CAM"]["g2d_crop"] = False
+    preserved = migrate(chosen)
+    assert capture_keys(preserved) == {
+        "subsampling": 420, "g2d_crop": False, "direct_yuv": True, "vhl_g2d_crop": False,
+    }, "migration overwrote operator-set capture keys"
+
+    # (d) a second run changes nothing (migrate() feeds the result back in).
+    once = migrate(strip_capture_keys(json.loads(BASE.read_text(encoding="utf-8"))))
+    assert migrate(once) == once, "running the updater twice changed the document"
+
+
 def main() -> int:
     legacy = json.loads(BASE.read_text(encoding="utf-8"))
     for bus, channels in (("i2c2", ("ch0", "ch1")),
@@ -115,9 +178,11 @@ def main() -> int:
             f"expected {delay}, got {actual}"
         )
 
+    check_capture_key_migration()
+
     print(
         "PASS: edgeconf migration backfills crop defaults and preserves "
-        "MAX9296 crop/LED controls"
+        "MAX9296 crop/LED controls and the capture keys"
     )
     return 0
 
