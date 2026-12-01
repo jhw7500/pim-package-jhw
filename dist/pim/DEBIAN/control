@@ -1,5 +1,5 @@
 Package: pim-mp
-Version: 1.0.0.7
+Version: 1.0.0.8
 Replaces: cis
 Breaks: cis
 Section: test
@@ -87,3 +87,4 @@ Description: PIM application
 1.0.0.5 : capture keys in edgeconf (chroma subsampling, G2D channel crop, direct YUV), gstApp update with the one-channel-per-pair turbo capture crash fix
 1.0.0.6 : camera keys missing from the edgeconf are filled from the base defaults at camera start (the edgeconf file is not changed), config reject reason logged
 1.0.0.7 : the periodic check loop starts far fewer short-lived processes (lower CPU use), check results unchanged
+1.0.0.8 : the camera monitor daemon reads its status files with shell builtins instead of helper processes (lower CPU use), decisions unchanged

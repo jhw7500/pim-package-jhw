@@ -1,5 +1,43 @@
 # PIM Package Release Notes
 
+## Unreleased (2026-12-02)
+
+### 1.0.0.8 — the camera monitor daemon no longer starts helper processes to read its status files (issue #274)
+
+- Package version is `1.0.0.8`. `dpkg --compare-versions 1.0.0.8 gt 1.0.0.7` is true.
+- The change history in `DEBIAN/control` has a `1.0.0.8` line.
+- **The problem.** The monitor daemon (`chk_cam_operate.sh`) runs one pass about every 2.4 s. On
+  every pass it read the disconnect flag (`/tmp/bg_chk_flag.bin`), the two driver `link_status`
+  values and the start marker (`/tmp/start_video_time_chk`) with `cat | tr -d '\n'`, and started
+  `rm -f` twice even when there was nothing to remove. On `.4` with the usual configuration (FHD
+  15 fps, ch1 and ch3) the daemon and its child processes used 3.7–4.0% of the board CPU (four
+  cores = 100%).
+- **What changed** (four places in `chk_cam_operate.sh`):
+  - `read_driver_disconnect`, `get_cam_disconnect_flag` and the start marker read in the main
+    loop read the file in one go with the `read -r -N 4096` builtin and then drop the newlines.
+    The result is the same string `cat | tr -d '\n'` produced (NUL bytes are skipped as
+    before).
+  - The recovered branch of `maybe_init_cam_on_disconnect` runs `rm -f` on the disconnect state
+    file and on the reboot flag only when that file (or a dangling symbolic link) exists.
+- **What did not change.** The function names and how they return a value, the decisions taken
+  from the values, the log lines, the recovery actions and the wait in a pass (2 s). Because the
+  work is shorter the period went from about 2.4 s to 2.34 s.
+- **Difference for input these files do not carry.** Content longer than 4096 characters is
+  read up to its first 4096 characters. The files read here are sysfs values and text flag
+  files of a few dozen bytes at most.
+- **Measured** (`.4`, usual configuration, 120 s each, four cores = 100%, the daemon's own time
+  plus the accumulated time of its children): two runs before the change gave 3.70% and 4.03%,
+  the run after it 3.45% (children 3.23% and 3.53% → 2.97%). Child CPU of a normal pass went from
+  243 and 255 ms to 198 ms. The whole board, measured for 60 s at the same time, went from
+  12.3–12.6% to 11.8%, new processes per second from 85–86 to 80.
+- **Test.** `test/cam_link/monitor_read_fork_test.sh` is new. It runs the two read functions and
+  the start marker read with a `PATH` that holds only stubs, asserts the values (missing file,
+  empty file, several lines, non-numeric value, NUL bytes, a directory) and that no external
+  command is started, and checks that the recovered branch starts `rm` only when there is
+  something to remove. On the code before this change 15 of its 31 assertions fail.
+- **Out of scope.** The liveness and owner-state checks in the recovery libraries and the
+  maintenance block and file check that run every minute were not changed.
+
 ## Unreleased (2026-12-01)
 
 ### 1.0.0.7 — the periodic check loop starts far fewer short-lived processes (issue #272)
