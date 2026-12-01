@@ -10,6 +10,7 @@ import os
 import stat
 import sys
 import tempfile
+from copy import deepcopy
 from dataclasses import asdict, dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -69,6 +70,7 @@ class Candidate:
     document: dict[str, object]
     source: SourceRecord
     ord_path: Path
+    filled: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -224,6 +226,19 @@ def validate_runtime(document: object) -> dict[str, object]:
     return document
 
 
+def _fill_missing_keys(
+    value: dict[str, object], template: dict[str, object], prefix: str, filled: list[str]
+) -> None:
+    # Only keys absent from the source are copied from the packaged template.
+    # Present values (even false/0/"") and arrays are never touched.
+    for key, child_template in template.items():
+        if key not in value:
+            value[key] = deepcopy(child_template)
+            filled.append(prefix + key)
+        elif type(child_template) is dict and type(value[key]) is dict:
+            _fill_missing_keys(value[key], child_template, f"{prefix}{key}.", filled)
+
+
 def merge_source_documents(source_root: Path) -> Candidate:
     source = select_latest_edgeconf(source_root)
     ord_path = source_root / "ord_vcm_conf.json"
@@ -234,6 +249,8 @@ def merge_source_documents(source_root: Path) -> Candidate:
     vhl = edge_document.get("VHL_CAM")
     if not isinstance(vhl, dict):
         raise ConfigError(f"edgeconf VHL_CAM must be an object: {source.path}")
+    filled: list[str] = []
+    _fill_missing_keys(vhl, _consumed_schema()["VHL_CAM"], "VHL_CAM.", filled)
     network = edge_document.get("NETWORK")
     if not isinstance(network, dict):
         raise ConfigError(f"edgeconf NETWORK must be an object: {source.path}")
@@ -252,7 +269,12 @@ def merge_source_documents(source_root: Path) -> Candidate:
             )
         }
     }
-    return Candidate(document=validate_runtime(merged), source=source, ord_path=ord_path)
+    return Candidate(
+        document=validate_runtime(merged),
+        source=source,
+        ord_path=ord_path,
+        filled=tuple(filled),
+    )
 
 
 def _nested(mapping: object, *keys: str) -> object:
@@ -467,6 +489,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             stage_result = asdict(candidate.source)
             stage_result["path"] = str(candidate.source.path)
             _write_output(arguments.result, stage_result)
+            if candidate.filled:
+                print(f"FILLED {len(candidate.filled)} {','.join(candidate.filled)}")
         elif arguments.command == "validate":
             _read_runtime(arguments.file)
         elif arguments.command == "plan":

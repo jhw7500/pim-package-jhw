@@ -249,6 +249,114 @@ class RuntimeConfigTests(unittest.TestCase):
             with self.subTest(subsampling=value):
                 runtime.validate_runtime(with_value("capture", "subsampling", value))
 
+    def write_edge_without(self, removals, *, name="edgeconf_old.json", edit=None) -> Path:
+        document = edge(name)
+        vhl = document["VHL_CAM"]
+        for path in removals:
+            holder = vhl
+            for part in path[:-1]:
+                holder = holder[part]
+            del holder[path[-1]]
+        if edit is not None:
+            edit(vhl)
+        path = self.source / name
+        self.write_json(path, document)
+        os.utime(path, ns=(100, 100))
+        return path
+
+    def stage_main(self):
+        candidate_path = self.root / "candidate.json"
+        result_path = self.root / "stage-result.json"
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            code = runtime.main(["stage", "--source-root", str(self.source), "--candidate", str(candidate_path), "--result", str(result_path)])
+        self.assertEqual(0, code)
+        return json.loads(candidate_path.read_text(encoding="utf-8")), stdout.getvalue()
+
+    def test_stage_fills_missing_capture_keys_from_base_without_touching_source(self) -> None:
+        source = self.write_edge_without(
+            [("capture", "subsampling"), ("capture", "g2d_crop"), ("capture", "direct_yuv"), ("g2d_crop",)]
+        )
+        before = source.read_bytes()
+        document, output = self.stage_main()
+        vhl = document["VHL_CAM"]
+        self.assertEqual(
+            [444, True, True, False],
+            [vhl["capture"]["subsampling"], vhl["capture"]["g2d_crop"], vhl["g2d_crop"], vhl["capture"]["direct_yuv"]],
+        )
+        self.assertEqual(before, source.read_bytes())
+        runtime.validate_runtime(document)
+        line, = output.splitlines()
+        self.assertTrue(line.startswith("FILLED 4 "), line)
+        self.assertEqual(
+            {"VHL_CAM.capture.subsampling", "VHL_CAM.capture.g2d_crop", "VHL_CAM.capture.direct_yuv", "VHL_CAM.g2d_crop"},
+            set(line.split(" ", 2)[2].split(",")),
+        )
+
+    def test_stage_fills_nested_keys_and_whole_missing_subtrees(self) -> None:
+        removals = [
+            ("queue_tune",),
+            ("i2c2", "crop_enable"),
+            ("i2c2", "dz"),
+            ("i2c1", "ch3"),
+        ]
+        for key in ("dz_x", "dz_y", "gop", "profile", "quant", "qp_min", "qp_max"):
+            removals.append(("i2c2", "ch0", key))
+        self.write_edge_without(removals)
+        document, output = self.stage_main()
+        runtime.validate_runtime(document)
+        base = json.loads(EDGE_TEMPLATE_PATH.read_text(encoding="utf-8"))["VHL_CAM"]
+        self.assertEqual(base["i2c1"]["ch3"], document["VHL_CAM"]["i2c1"]["ch3"])
+        self.assertEqual(base["queue_tune"], document["VHL_CAM"]["queue_tune"])
+        self.assertEqual(base["i2c2"]["dz"], document["VHL_CAM"]["i2c2"]["dz"])
+        paths = output.strip().split(" ", 2)[2].split(",")
+        # a missing subtree is reported once, by its root path
+        self.assertIn("VHL_CAM.queue_tune", paths)
+        self.assertIn("VHL_CAM.i2c1.ch3", paths)
+        self.assertFalse([path for path in paths if path.startswith("VHL_CAM.queue_tune.")])
+        self.assertIn("VHL_CAM.i2c2.ch0.qp_max", paths)
+        self.assertEqual(f"FILLED {len(paths)} ", output[: len(f"FILLED {len(paths)} ")])
+
+    def test_stage_keeps_operator_values_and_prints_nothing_when_nothing_is_filled(self) -> None:
+        def edit(vhl):
+            vhl["capture"]["subsampling"] = 420
+            vhl["capture"]["g2d_crop"] = False
+            vhl["capture"]["direct_yuv"] = True
+            vhl["g2d_crop"] = False
+
+        self.write_edge_without([], edit=edit)
+        document, output = self.stage_main()
+        vhl = document["VHL_CAM"]
+        self.assertEqual(
+            [420, False, True, False],
+            [vhl["capture"]["subsampling"], vhl["capture"]["g2d_crop"], vhl["capture"]["direct_yuv"], vhl["g2d_crop"]],
+        )
+        self.assertEqual("", output)
+
+        # a partially filled document keeps explicit values next to filled ones
+        self.write_edge_without([("capture", "direct_yuv"), ("g2d_crop",)], edit=lambda v: v["capture"].update(subsampling=420, g2d_crop=False))
+        document, output = self.stage_main()
+        vhl = document["VHL_CAM"]
+        self.assertEqual(420, vhl["capture"]["subsampling"])
+        self.assertIs(False, vhl["capture"]["g2d_crop"])
+        self.assertIs(False, vhl["capture"]["direct_yuv"])
+        self.assertIs(True, vhl["g2d_crop"])
+        self.assertTrue(output.startswith("FILLED 2 "), output)
+
+    def test_stage_still_rejects_wrong_typed_source_values(self) -> None:
+        self.write_edge_without([("g2d_crop",)], edit=lambda v: v.update(capture=True))
+        with self.assertRaises(SystemExit):
+            with contextlib.redirect_stderr(io.StringIO()) as stderr:
+                runtime.main(["stage", "--source-root", str(self.source), "--candidate", str(self.root / "c.json"), "--result", str(self.root / "r.json")])
+        self.assertIn("runtime.VHL_CAM.capture must be an object", stderr.getvalue())
+        self.assertFalse((self.root / "c.json").exists())
+
+    def test_published_runtime_without_new_keys_is_still_rejected(self) -> None:
+        document = self.candidate().document
+        del document["VHL_CAM"]["capture"]["direct_yuv"]
+        with self.assertRaises(runtime.ConfigError):
+            runtime.validate_runtime(document)
+
     def test_stage_result_contains_only_source_path_and_mtime(self) -> None:
         selected = self.write_edge("edgeconf_current.json", mtime_ns=100)
         candidate_path = self.root / "candidate.json"

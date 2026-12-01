@@ -33,6 +33,9 @@ os.execv(sys.executable, [sys.executable, os.environ["PIM_CAMERA_REAL_RUNTIME_HE
 PY
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
+export PIM_TEST_LOGGER_LOG="$WORK/logger.log"
+: > "$PIM_TEST_LOGGER_LOG"
+logger() { printf '%s\n' "$*" >> "$PIM_TEST_LOGGER_LOG"; }
 expect_rc() {
     local wanted=$1
     shift
@@ -248,6 +251,40 @@ expect_rc 64 cam_daemon_startup "$DAEMON_PID"
 [ ! -e "$PIM_CAMERA_RUNTIME_JSON" ] || fail "source failure published runtime"
 [ ! -s "$PIM_CAMERA_CALL_LOG" ] || { cat "$PIM_CAMERA_CALL_LOG" >&2; fail "source failure started a consumer/action"; }
 jq -e '.lifecycle == "DEGRADED"' "$PIM_CAMERA_RUN_DIR/owner.json" >/dev/null || fail "source failure lifecycle"
+
+echo "=== startup fills keys missing from the source and logs it ==="
+reset_case boot-a
+write_source filled 640
+jq 'del(.VHL_CAM.capture.subsampling, .VHL_CAM.capture.g2d_crop, .VHL_CAM.capture.direct_yuv, .VHL_CAM.g2d_crop)' \
+    "$PIM_CAMERA_SOURCE_ROOT/edgeconf_filled.json" > "$WORK/filled.json" && mv "$WORK/filled.json" "$PIM_CAMERA_SOURCE_ROOT/edgeconf_filled.json"
+: > "$PIM_TEST_LOGGER_LOG"
+expect_rc 0 cam_daemon_startup "$DAEMON_PID"
+jq -e '.VHL_CAM.capture.subsampling == 444 and .VHL_CAM.g2d_crop == true and .VHL_CAM.capture.direct_yuv == false' "$PIM_CAMERA_RUNTIME_JSON" >/dev/null || fail "filled keys missing from runtime"
+jq -e '.VHL_CAM.capture | has("subsampling") | not' "$PIM_CAMERA_SOURCE_ROOT/edgeconf_filled.json" >/dev/null || fail "source file was changed"
+grep -Fq 'local0.notice [CAM][cam_operate_control] CONFIG_FILLED: 4 source key(s) missing, filled from base defaults: ' "$PIM_TEST_LOGGER_LOG" || { cat "$PIM_TEST_LOGGER_LOG" >&2; fail "missing filled-keys notice"; }
+grep -Fq 'VHL_CAM.capture.direct_yuv' "$PIM_TEST_LOGGER_LOG" || fail "notice lacks key paths"
+
+echo "=== startup rejects a wrong-typed source and logs the reason ==="
+reset_case boot-a
+write_source badtype 640
+jq '.VHL_CAM.capture=true' "$PIM_CAMERA_SOURCE_ROOT/edgeconf_badtype.json" > "$WORK/bad.json" && mv "$WORK/bad.json" "$PIM_CAMERA_SOURCE_ROOT/edgeconf_badtype.json"
+: > "$PIM_TEST_LOGGER_LOG"
+expect_rc 64 cam_daemon_startup "$DAEMON_PID"
+[ ! -e "$PIM_CAMERA_RUNTIME_JSON" ] || fail "wrong-typed source published runtime"
+grep -Fxq 'local0.err [CAM][cam_operate_control] CONFIG_INVALID: runtime.VHL_CAM.capture must be an object' <(sed 's/^-p //' "$PIM_TEST_LOGGER_LOG") || { cat "$PIM_TEST_LOGGER_LOG" >&2; fail "missing CONFIG_INVALID reason line"; }
+! grep -Fq 'usage:' "$PIM_TEST_LOGGER_LOG" || fail "usage text leaked into log"
+
+echo "=== a helper that dies without an error line still leaves a reason ==="
+reset_case boot-a
+write_source crash 640
+: > "$PIM_TEST_LOGGER_LOG"
+(
+    PIM_CAMERA_RUNTIME_HELPER="$WORK/crash_helper.py"
+    printf '%s\n' 'import sys' 'sys.stderr.write("Traceback (most recent call last):\n")' 'sys.stderr.write("RuntimeError: boom\n")' 'sys.exit(1)' > "$PIM_CAMERA_RUNTIME_HELPER"
+    rc=0; cam_stage_source_candidate "$WORK/crash-candidate.json" "$WORK/crash-result.json" || rc=$?
+    [ "$rc" -eq 64 ] || fail "crashing helper rc=$rc"
+)
+grep -Fxq 'local0.err [CAM][cam_operate_control] CONFIG_INVALID: RuntimeError: boom' <(sed 's/^-p //' "$PIM_TEST_LOGGER_LOG") || { cat "$PIM_TEST_LOGGER_LOG" >&2; fail "missing fallback reason"; }
 
 echo "=== same-boot restart always re-stages and reloads ==="
 reset_case boot-a
