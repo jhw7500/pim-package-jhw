@@ -2,6 +2,66 @@
 
 ## Unreleased (2026-12-01)
 
+### 1.0.0.7 — the periodic check loop starts far fewer short-lived processes (issue #272)
+
+- Package version is `1.0.0.7`. `dpkg --compare-versions 1.0.0.7 gt 1.0.0.6` is true.
+- The change history in `DEBIAN/control` has a `1.0.0.7` line.
+- **The problem.** The check loop (`BG_Check_for_pim.sh`) runs about every three seconds. Each
+  pass starts seven check scripts in new shells, and those start `date`, `basename`, `bc`,
+  `cat`, `tr`, `lspci`, `pgrep` and similar commands. On `.4` with the usual configuration (FHD
+  15 fps, ch1 and ch3) the processes started by this loop used 7.4% of the board CPU (four
+  cores = 100%) while gstApp itself used 1.2%.
+- **What changed** (external commands replaced by bash builtins and sysfs/procfs reads):
+  - `BG_Check_for_pim.sh`: the "is gstApp running" check no longer runs `pgrep -x` on every
+    pass. It remembers the pid it found and reads `/proc/<pid>/comm`; when the name differs or
+    the pid is gone it looks again with `pgrep`. The driver `link_status` values are read with
+    the `read` builtin. `CLEAR_CHK_LOG` starts one `rm` only when there is a flag to remove and
+    creates `bg_chk_flag.bin` only when it is missing, so the modification time of that file now
+    changes once per pass (when the flag value is rewritten).
+  - `chk_wifi.sh`: instead of `lspci | grep -o 'Marvell Technology'` it looks for vendor IDs
+    `0x11ab` and `0x1b4b` in `/sys/bus/pci/devices/*/vendor` (the two vendors whose name carries
+    that string in the board's `pci.ids`). The interface name check on the `iw dev` output is a
+    builtin match. More than one match is still an error, as before.
+  - `chk_cam_connect.sh`: the CTRL3 token is taken with `[[ =~ ]]` instead of
+    `grep -oE | head -1`, and the interval check of the "OK" notice uses `$EPOCHSECONDS` and
+    `read`.
+  - `chk_cpu_temp.sh`: integer arithmetic instead of `bc`.
+  - `chk_voltage.sh`: the tool output is parsed with builtins, and a value with up to four
+    decimals is compared with the limits (20.4, 27.6) as an integer. Any other form is compared
+    with `bc` as before.
+  - `chk_sd_mount.sh`, `chk_eth1.sh`: the tag and the timestamp come from builtins, and the SD
+    write test uses `: >>` instead of `touch`.
+  - `lib/cam_state.sh`: `cam_state_touch` uses `$EPOCHSECONDS` instead of `date +%s`.
+  - The timestamp written into error flags is built from `$EPOCHREALTIME` and
+    `printf '%(...)T'` instead of `date +"%Y-%m-%d %T,%3N"`. The format is the same.
+- **What did not change.** What counts as an error, the names and content format of the error
+  flag files, the log lines and the order of the checks. The waits in a pass (`sleep 1` and one
+  second of LED blinking) are the same; because the work is shorter the period went from about
+  2.8 s to 2.2 s.
+- **Differences for input the kernel and the tool do not produce.** A temperature value that
+  is not an integer was read as 0 by `bc` (no error) and is now an error. A multi-line
+  `link_status` is read up to its first line.
+- **Measured** (`.4`, usual configuration, 60 s, four cores = 100%, together with the fixed
+  voltage tool): CPU of the processes started by the check loop 7.4% → 1.8%, whole board 18.2%
+  → 12.5%, new processes per second 107 → 87. Per pass: WiFi check 113.5 → 52.0 ms, link check
+  97.4 → 39.4 ms, gstApp check 88.6 → 0.2 ms, temperature check 27.4 → 5.5 ms, driver value
+  read 15.9 → 0.1 ms.
+- **The voltage check and the voltage tool.** Most of one voltage check (424.9 ms) is spent by
+  the voltage tool `/opt/pim/bin/mcp_trust_test` (a binary outside this repository), which runs
+  `debconf-show pim-mp` on every call to learn the model name (393.6 ms per call). When the tool
+  reads the model name from `/etc/cts/model_info.json` instead, one call takes 5.7 ms and the
+  voltage check, with the script of this package, takes 12.7 ms. The measurement above was
+  taken with such a tool installed. With the old tool this package alone leaves the voltage
+  check at 397.4 ms.
+- **Test.** `test/cam_link/check_loop_fork_test.sh` is new. It asserts the external commands
+  the normal path starts, by name and count (it runs with a `PATH` that holds only stubs, so a
+  command that is not on the list shows up as well), and checks the voltage and temperature
+  limits, the PCI vendor match, the gstApp check and the timestamp format of the error flags.
+  It fails on the code before this change. `bc` was added to the tool check of the CI job.
+- **Out of scope.** The watchdog itself (`chk_cam_operate.sh`, 3.4% in the same measurement)
+  and the paths that run only while an error persists (`bc` in `MAKE_RESULT_FLAG`, `cat | tr`
+  in `streak_get`) were not changed.
+
 ### 1.0.0.6 — camera keys missing from the edgeconf are filled at start; the reject reason is logged (issue #270)
 
 - Package version is `1.0.0.6`. `dpkg --compare-versions 1.0.0.6 gt 1.0.0.5` is true.
