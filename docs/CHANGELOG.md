@@ -4,26 +4,34 @@
 
 - 전달 패키지를 `pim-mp 1.0.0.6`으로 올렸다. `dpkg --compare-versions 1.0.0.6 gt 1.0.0.5`는 참이다.
 - `DEBIAN/control` 설명의 변경 이력에 `1.0.0.6` 줄을 더했고, `1.0.0.5` 줄의 gstApp 표기에서 커밋 해시를 뺐다.
-- **없는 키를 시작 때 채운다**: 카메라 서비스가 시작하거나 `apply-config` 를 할 때, 고른 edgeconf 의 `VHL_CAM` 에
-  없는 키만 기준 파일(`edgeconf_pim_base.json`) 값으로 채워 런타임 설정 문서를 만든다. edgeconf 파일은 바꾸지
-  않는다. 이미 있는 값은 명시한 `false`·`0` 을 포함해 그대로 두고, 배열 안은 채우지 않는다. `NETWORK.ETH1`,
-  `ORD`, `VCM` 은 채우지 않는다. 1.0.0.5 까지는 키가 하나라도 없으면 카메라 서비스가 시작하지 못했다.
+- **없는 키를 시작 때 채운다**: 카메라 서비스가 시작하거나 `apply-config` 를 할 때, 고른 edgeconf 의 `VHL_CAM` 에서
+  이미 있는 객체 안의 낱개 키(값이 객체가 아닌 키)가 없으면 기준 파일(`edgeconf_pim_base.json`) 값으로 채워 런타임
+  설정 문서를 만든다. edgeconf 파일은 바꾸지 않는다. 이미 있는 값은 명시한 `false`·`0` 을 포함해 그대로 둔다.
+  `NETWORK.ETH1`, `ORD`, `VCM` 은 채우지 않는다. 1.0.0.5 까지는 키가 하나라도 없으면 카메라 서비스가 시작하지
+  못했다.
+- **채우지 않고 거부하는 것**: 객체(구획 `i2c1`·`i2c2`, 채널 `chN`, `capture`, `queue_tune` 등)가 통째로 없으면
+  만들지 않는다. 그런 파일은 값을 옛 위치에서 옮겨 와야 하는 예전 형식이고, 그 일은 `update_edgeconf` 가 한다.
+  `VHL_CAM` 최상위의 `vhl_name`, `line`, `floor`, `cam_width`, `cam_height`, `recording_time`,
+  `event_auto_remove`, `event_storage_size` 여덟 키도 없으면 채우지 않는다. `update_edgeconf` 도 만들지 않는
+  키이고, 두 목록이 같은지는 테스트가 본다. 이때는 시작하지 않고 다음 사유를 남긴다:
+  `edgeconf is missing VHL_CAM keys that start does not fill (<경로,…>); run update_edgeconf to migrate an older file, and set site keys by hand: <파일>`.
+  값의 형식이 기준과 다른 설정(예: `VHL_CAM.capture` 가 불리언)은 전과 같이 거부한다.
 - **로그**: 키를 채웠으면 `local0.notice` 로
   `[CAM][cam_operate_control] CONFIG_FILLED: <개수> source key(s) missing, filled from base defaults: <경로,…>`
-  한 줄을 남긴다(경로 목록은 300자에서 자른다. 구획이 통째로 없으면 그 구획 이름 하나로 적는다). 설정이 거부돼
-  시작하지 못하면 `local0.err` 로 `[CAM][cam_operate_control] CONFIG_INVALID: <사유>` 를 남긴다. 예:
+  한 줄을 남긴다(경로 목록은 300자에서 자른다). 설정이 거부돼 시작하지 못하면 `local0.err` 로
+  `[CAM][cam_operate_control] CONFIG_INVALID: <사유>` 를 남긴다(사유는 300자에서 자른다). 예:
   `CONFIG_INVALID: runtime.VHL_CAM.capture must be an object`. 1.0.0.5 까지는 사유가 어디에도 남지 않았다.
-- **바뀌지 않은 것**: 값의 형식이 기준과 다르면(예: `VHL_CAM.capture` 가 불리언인 예전 형식) 채우지 않고 지금처럼
-  거부한다. 그런 파일은 `update_edgeconf` 가 고친다. 이미 게시된 런타임 설정 문서를 읽는 쪽의 검사는 키가 없으면
-  거부하는 그대로다. `update_edgeconf` 와 설치 절차는 바뀌지 않았다.
+- **바뀌지 않은 것**: 이미 게시된 런타임 설정 문서를 읽는 쪽의 검사는 키가 없으면 거부하는 그대로다.
+  `update_edgeconf` 와 설치 절차는 바뀌지 않았다.
 - **`update_edgeconf` 와의 대조**(호스트): 1.0.0.4 형식 기준 설정(빠진 키 4개)과 0.6.3.3 형식 기준 설정(36개), 그리고
-  개발 중 보드에서 받아 둔 설정 파일을 합쳐 9건(빠진 키 4~42개)에서, 채운 런타임 설정과 `update_edgeconf` 를 돌린
+  개발 중 보드에서 받아 둔 설정 파일을 합쳐 8건(빠진 키 4~36개)에서, 채운 런타임 설정과 `update_edgeconf` 를 돌린
   뒤의 런타임 설정이 기준 파일의 키에서 모두 같았다. 다른 것은 기준 파일에 없는 채널별 `awb` 하나다. 이 키는
-  `update_edgeconf` 만 더하고, 없으면 gstApp 이 내장 기본값을 쓴다. 이미 검사를 통과하던 설정 11건은 런타임 설정
-  후보가 바이트 단위로 같고 로그 줄도 생기지 않았다.
-- **주의**: `i2c1`·`i2c2` 같은 구획이 edgeconf 에 통째로 없으면 기준 파일의 구획 전체가 들어간다(기준 파일은 네
-  채널을 모두 켠다). 채널 설정을 구획 밖에 둔 더 예전 형식은 `capture` 가 불리언이라 거부되고, 그때는
-  `update_edgeconf` 를 돌린다.
+  `update_edgeconf` 만 더하고, 없으면 gstApp 이 내장 기본값을 쓴다. `update_edgeconf` 를 거친 설정 10건은 수정
+  전과 런타임 설정 후보가 바이트 단위로 같고 로그 줄도 생기지 않았다. `queue_tune` 과 채널별 `led_flash` 객체가
+  없는 옛 예제 설정 1건은 위 사유로 거부된다.
+- **예전 형식의 예**: 채널 설정을 `VHL_CAM.ch0`~`ch3` 이나 `cam_ch0`~`cam_ch3` 에 두던 2024-03 의 두 형식은
+  `queue_tune`, `capture`, `rtsp_tune`, `i2c2`, `i2c1` 이 없어 위 사유로 거부된다. 같은 파일에 `update_edgeconf` 를
+  돌리면 옛 값이 새 구획으로 옮겨져(꺼 둔 채널은 꺼진 채로) 검사를 통과한다(호스트 확인).
 - **gstApp 바이너리**: 소스는 1.0.0.5 와 같은 커밋(`1a07588`)이고 빌드 폴더만 바꿔 다시 빌드했다. ELF 36개 구역
   가운데 `.text`·`.rodata`·`.data` 를 포함한 31개는 1.0.0.5 바이너리와 같고, 빌드 식별자·디버그 정보·심볼 표
   다섯 구역(`.note.gnu.build-id`, `.debug_info`, `.debug_str`, `.symtab`, `.strtab`)만 다르다. sha256

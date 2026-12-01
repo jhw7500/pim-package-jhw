@@ -182,7 +182,9 @@ _coc_policy_reload() { printf 'action:policy_reload\n' >> "$PIM_CAMERA_CALL_LOG"
 echo "=== new-boot startup transaction ==="
 reset_case boot-a
 write_source new 640
+: > "$PIM_TEST_LOGGER_LOG"
 expect_rc 0 cam_daemon_startup "$DAEMON_PID"
+! grep -Fq CONFIG_FILLED "$PIM_TEST_LOGGER_LOG" || fail "complete source logged CONFIG_FILLED"
 [ "$VERIFY_STARTUP_EXECUTOR" = 1 ] || fail "new boot verification lacked startup executor authority"
 [ "$VERIFY_OWNER_LIFECYCLE" = STARTING ] || fail "new boot verification did not retain STARTING owner"
 [ -z "$VERIFY_REQUEST_EXECUTOR" ] || fail "new boot verification used request executor authority"
@@ -263,6 +265,15 @@ jq -e '.VHL_CAM.capture.subsampling == 444 and .VHL_CAM.g2d_crop == true and .VH
 jq -e '.VHL_CAM.capture | has("subsampling") | not' "$PIM_CAMERA_SOURCE_ROOT/edgeconf_filled.json" >/dev/null || fail "source file was changed"
 grep -Fq 'local0.notice [CAM][cam_operate_control] CONFIG_FILLED: 4 source key(s) missing, filled from base defaults: ' "$PIM_TEST_LOGGER_LOG" || { cat "$PIM_TEST_LOGGER_LOG" >&2; fail "missing filled-keys notice"; }
 grep -Fq 'VHL_CAM.capture.direct_yuv' "$PIM_TEST_LOGGER_LOG" || fail "notice lacks key paths"
+
+echo "=== startup refuses a source missing a whole section ==="
+reset_case boot-a
+write_source nosection 640
+jq 'del(.VHL_CAM.i2c1)' "$PIM_CAMERA_SOURCE_ROOT/edgeconf_nosection.json" > "$WORK/nosection.json" && mv "$WORK/nosection.json" "$PIM_CAMERA_SOURCE_ROOT/edgeconf_nosection.json"
+: > "$PIM_TEST_LOGGER_LOG"
+expect_rc 64 cam_daemon_startup "$DAEMON_PID"
+[ ! -e "$PIM_CAMERA_RUNTIME_JSON" ] || fail "missing-section source published runtime"
+grep -Fq 'local0.err [CAM][cam_operate_control] CONFIG_INVALID: edgeconf is missing VHL_CAM keys that start does not fill (VHL_CAM.i2c1); run update_edgeconf' <(sed 's/^-p //' "$PIM_TEST_LOGGER_LOG") || { cat "$PIM_TEST_LOGGER_LOG" >&2; fail "missing section reason line"; }
 
 echo "=== startup rejects a wrong-typed source and logs the reason ==="
 reset_case boot-a

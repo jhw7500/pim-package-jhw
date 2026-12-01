@@ -113,7 +113,7 @@ cam_stage_source_candidate() {
       --source-root "$PIM_CAMERA_SOURCE_ROOT" --candidate "$candidate" --result "$result" 2>&1) || stage_rc=$?
     if [ "$stage_rc" -ne 0 ]; then
         # usage 줄이 섞이지 않게 검사기의 "error: " 뒤 문장만, 한 줄·300자·제어 문자 제거로 남긴다.
-        reason=$(printf '%s\n' "$out" | sed -n 's/^.*error: //p' | tail -n 1 | tr -d '\000-\037\177')
+        reason=$(printf '%s\n' "$out" | sed -n 's/^[^:]*: error: //p' | tail -n 1 | tr -d '\000-\037\177')
         # "error: " 줄 없이 죽은 경우(예: 트레이스백)에도 사유가 비지 않게 마지막 줄을 쓴다.
         [ -n "$reason" ] || reason=$(printf '%s\n' "$out" | sed '/^[[:space:]]*$/d' | tail -n 1 | tr -d '\000-\037\177')
         [ -n "$reason" ] || reason="stage failed rc=$stage_rc"

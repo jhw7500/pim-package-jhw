@@ -27,10 +27,12 @@ camera runtime은 `pim_runtime.json` 하나다. `edgeconf_pim.json`과
 builder는 최신 regular `edgeconf_*.json`을 mtime nanosecond 내림차순, 같은 mtime이면
 filesystem-byte path 오름차순으로 하나 선택한다. 최신 파일이 invalid이면 이전 파일로
 후퇴하지 않는다. ord document 전체를 유지하고 선택한 edgeconf의 `VHL_CAM`과
-`NETWORK.ETH1` ping policy 세 필드를 적용한다. 선택한 source의 `VHL_CAM`에 없는 키는
-기준 파일 값으로 runtime 문서 후보에만 채우고(source 파일은 바뀌지 않는다, 이미 있는
-값과 배열 안은 건드리지 않는다) 채운 키를 로그에 남긴다. `NETWORK.ETH1`, `ORD`, `VCM`은
-채우지 않는다. 형식이 다른 값은 거부한다.
+`NETWORK.ETH1` ping policy 세 필드를 적용한다. 선택한 source의 `VHL_CAM`에서
+이미 있는 객체 안의 낱개 키가 없으면 기준 파일 값으로 runtime 문서 후보에만 채우고
+(source 파일은 바뀌지 않는다, 이미 있는 값은 건드리지 않는다) 채운 키를 로그에 남긴다.
+객체가 통째로 없거나 사이트 키(`vhl_name`, `line`, `floor`, `cam_width`, `cam_height`,
+`recording_time`, `event_auto_remove`, `event_storage_size`)가 없으면 채우지 않고
+거부한다. `NETWORK.ETH1`, `ORD`, `VCM`은 채우지 않는다. 형식이 다른 값은 거부한다.
 source 변경만으로 running camera가 바뀌지는 않으며 `apply-config` 또는 cam-operate
 restart가 필요하다.
 

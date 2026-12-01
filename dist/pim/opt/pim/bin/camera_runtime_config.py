@@ -226,17 +226,40 @@ def validate_runtime(document: object) -> dict[str, object]:
     return document
 
 
+# Site identity and sizing keys that update_edgeconf does not create either; start never invents them.
+_UNFILLED_VHL_KEYS = (
+    "vhl_name",
+    "line",
+    "floor",
+    "cam_width",
+    "cam_height",
+    "recording_time",
+    "event_auto_remove",
+    "event_storage_size",
+)
+
+
 def _fill_missing_keys(
-    value: dict[str, object], template: dict[str, object], prefix: str, filled: list[str]
+    value: dict[str, object],
+    template: dict[str, object],
+    prefix: str,
+    filled: list[str],
+    refused: list[str],
 ) -> None:
-    # Only keys absent from the source are copied from the packaged template.
-    # Present values (even false/0/"") and arrays are never touched.
+    # Only single keys (scalars, arrays) missing from an object the source has are
+    # copied from the packaged template. A missing object, or a site key from
+    # _UNFILLED_VHL_KEYS, is refused. Present values (even false/0/"") are never touched.
     for key, child_template in template.items():
         if key not in value:
-            value[key] = deepcopy(child_template)
-            filled.append(prefix + key)
+            if type(child_template) is dict or (
+                prefix == "VHL_CAM." and key in _UNFILLED_VHL_KEYS
+            ):
+                refused.append(prefix + key)
+            else:
+                value[key] = deepcopy(child_template)
+                filled.append(prefix + key)
         elif type(child_template) is dict and type(value[key]) is dict:
-            _fill_missing_keys(value[key], child_template, f"{prefix}{key}.", filled)
+            _fill_missing_keys(value[key], child_template, f"{prefix}{key}.", filled, refused)
 
 
 def merge_source_documents(source_root: Path) -> Candidate:
@@ -250,7 +273,16 @@ def merge_source_documents(source_root: Path) -> Candidate:
     if not isinstance(vhl, dict):
         raise ConfigError(f"edgeconf VHL_CAM must be an object: {source.path}")
     filled: list[str] = []
-    _fill_missing_keys(vhl, _consumed_schema()["VHL_CAM"], "VHL_CAM.", filled)
+    refused: list[str] = []
+    _fill_missing_keys(vhl, _consumed_schema()["VHL_CAM"], "VHL_CAM.", filled, refused)
+    if refused:
+        listed = ",".join(refused[:6])
+        if len(refused) > 6:
+            listed += f",+{len(refused) - 6} more"
+        raise ConfigError(
+            f"edgeconf is missing VHL_CAM keys that start does not fill ({listed}); "
+            f"run update_edgeconf to migrate an older file, and set site keys by hand: {source.path}"
+        )
     network = edge_document.get("NETWORK")
     if not isinstance(network, dict):
         raise ConfigError(f"edgeconf NETWORK must be an object: {source.path}")

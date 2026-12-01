@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -13,6 +14,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 BASE = ROOT / "dist/pim/opt/pim/config/edgeconf_pim_base.json"
 UPDATER = ROOT / "dist/pim/opt/pim/bin/update_edgeconf.sh"
+
+
+sys.path.insert(0, str(ROOT / "dist/pim/opt/pim/bin"))
+import camera_runtime_config  # noqa: E402
 
 
 def migrate(document: dict) -> dict:
@@ -112,6 +117,18 @@ def check_capture_key_migration() -> None:
     assert migrate(once) == once, "running the updater twice changed the document"
 
 
+def check_unfilled_keys_match_updater() -> None:
+    # Top-level base keys the updater does not create must be exactly the ones start refuses to fill.
+    base = json.loads(BASE.read_text(encoding="utf-8"))
+    base["VHL_CAM"] = {}
+    migrated = migrate(base)["VHL_CAM"]
+    absent = set(json.loads(BASE.read_text(encoding="utf-8"))["VHL_CAM"]) - set(migrated)
+    assert absent == set(camera_runtime_config._UNFILLED_VHL_KEYS), (
+        f"updater leaves {sorted(absent)} unset but start refuses "
+        f"{sorted(camera_runtime_config._UNFILLED_VHL_KEYS)}"
+    )
+
+
 def main() -> int:
     legacy = json.loads(BASE.read_text(encoding="utf-8"))
     for bus, channels in (("i2c2", ("ch0", "ch1")),
@@ -179,6 +196,7 @@ def main() -> int:
         )
 
     check_capture_key_migration()
+    check_unfilled_keys_match_updater()
 
     print(
         "PASS: edgeconf migration backfills crop defaults and preserves "
