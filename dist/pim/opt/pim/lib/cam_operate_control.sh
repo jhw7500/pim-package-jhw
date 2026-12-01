@@ -108,9 +108,25 @@ cam_stage_source_candidate() {
     local candidate=${1:-$(_coc_candidate_file)} result=${2:-$(_coc_stage_result_file)}
     mkdir -p "$PIM_CAMERA_CONTROL_WORK_DIR" || return 70
     rm -f "$candidate" "$result" "$(_coc_plan_file)" "$(_coc_projection_file)"
-    python3 "$PIM_CAMERA_RUNTIME_HELPER" stage \
-      --source-root "$PIM_CAMERA_SOURCE_ROOT" --candidate "$candidate" --result "$result" \
-      >/dev/null 2>&1 || return 64
+    local out stage_rc=0 reason filled
+    out=$(python3 "$PIM_CAMERA_RUNTIME_HELPER" stage \
+      --source-root "$PIM_CAMERA_SOURCE_ROOT" --candidate "$candidate" --result "$result" 2>&1) || stage_rc=$?
+    if [ "$stage_rc" -ne 0 ]; then
+        # usage 줄이 섞이지 않게 검사기의 "error: " 뒤 문장만, 한 줄·300자·제어 문자 제거로 남긴다.
+        reason=$(printf '%s\n' "$out" | sed -n 's/^[^:]*: error: //p' | tail -n 1 | tr -d '\000-\037\177')
+        # "error: " 줄 없이 죽은 경우(예: 트레이스백)에도 사유가 비지 않게 마지막 줄을 쓴다.
+        [ -n "$reason" ] || reason=$(printf '%s\n' "$out" | sed '/^[[:space:]]*$/d' | tail -n 1 | tr -d '\000-\037\177')
+        [ -n "$reason" ] || reason="stage failed rc=$stage_rc"
+        PIM_CAMERA_ACTION_TAG=cam_operate_control _cra_log err "CONFIG_INVALID: ${reason:0:300}"
+        return 64
+    fi
+    filled=$(printf '%s\n' "$out" | sed -n 's/^FILLED //p' | tail -n 1 | tr -d '\000-\037\177')
+    if [ -n "$filled" ]; then
+        local count=${filled%% *} paths=${filled#* }
+        [ "${#paths}" -le 300 ] || paths="${paths:0:300}..."
+        PIM_CAMERA_ACTION_TAG=cam_operate_control _cra_log notice "CONFIG_FILLED: $count source key(s) missing, filled from base defaults: $paths"
+    fi
+    return 0
 }
 
 _coc_publish_candidate() {

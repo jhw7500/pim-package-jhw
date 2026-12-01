@@ -4,8 +4,8 @@
   "binaries": [
     {
       "path": "dist/pim/usr/local/bin/gstApp",
-      "sha256": "ad38a42cb3bca1ffb0ad0129121f01a1e8e7e5494b2db12761b339b0494863ad",
-      "size": 2223824,
+      "sha256": "1cad4314fdb61bdceb6b2114f1fc90a4600c839f3fead20924ba89e12483d526",
+      "size": 2223728,
       "mode": "100755",
       "arch": "aarch64",
       "source": {

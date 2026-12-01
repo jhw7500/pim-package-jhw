@@ -59,7 +59,13 @@ hardware 문제로 오진하기 쉽다.
 따라서 `systemctl restart cam-operate.service`는 새 invocation이다. 기존 runtime의
 수동 편집값을 입력이나 fallback으로 사용하지 않고 source를 다시 검색해 덮어쓰며,
 consumer를 다시 시작하고 위 reset 정책을 적용한다. source가 없거나 최신 source가
-invalid이면 이전 파일로 후퇴하지 않고 시작에 실패한다.
+invalid이면 이전 파일로 후퇴하지 않고 시작에 실패한다. 선택한 source의 `VHL_CAM`에서
+이미 있는 객체 안의 낱개 키가 없으면 기준 파일(`edgeconf_pim_base.json`) 값으로
+runtime 문서에만 채우고(source 파일은 바뀌지 않는다) `local0.notice`로 채운 키
+목록을 남긴다. 객체(구획·채널·`capture` 등)가 통째로 없거나 `vhl_name` 등 사이트 키
+여덟 개가 없으면 채우지 않고 거부한다. 그런 파일은 `update_edgeconf`로 옮긴다. 값의
+형식이 기준과 다를 때(예: `capture`가 불리언)도 거부한다. 거부 사유는 `local0.err`의
+`CONFIG_INVALID: ...` 줄로 남긴다.
 
 ## 설정 적용
 
