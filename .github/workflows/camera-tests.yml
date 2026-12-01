@@ -74,8 +74,9 @@ jobs:
           # jq: config_bootstrap_test.sh, git: package_executable_test.py 가
           # `git ls-files --stage` 로 실행 비트를 검사한다. 러너 이미지에 이미
           # 있지만 없을 때 조용히 건너뛰지 않도록 명시적으로 확인한다.
+          # bc: check_loop_fork_test.sh 가 전압 점검의 bc 경로를 진짜 bc 로 돌린다(보드 스크립트도 bc 를 쓴다).
           missing=()
-          for tool in jq git flock; do
+          for tool in jq git flock bc; do
             command -v "$tool" >/dev/null || missing+=("$tool")
           done
           # script(1): submission_notice_test.sh 가 stderr 를 터미널에 올려 구동하는

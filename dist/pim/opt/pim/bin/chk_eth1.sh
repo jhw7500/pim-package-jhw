@@ -2,9 +2,12 @@
 
 FLAG_PATH="/tmp"
 ERR_CNT="ping_err_cnt"
-tag=$(basename "$0")
+tag=${0##*/}
 success_value=" 0% packet loss"
-timestamp=$(date +"%Y-%m-%d %T,%3N")
+_now=$EPOCHREALTIME
+printf -v timestamp '%(%Y-%m-%d %T)T' "${_now%[.,]*}"
+_us=${_now##*[.,]}
+timestamp="$timestamp,${_us:0:3}"
 DEFAULT_MAX_CNT=2
 SYSLOG_FAIL_COUNT=5
 PIM_CAMERA_RUNTIME_JSON="${PIM_CAMERA_RUNTIME_JSON:-/run/pim-camera/config/pim_runtime.json}"

@@ -3,7 +3,7 @@
 #JOSN_SUFFIX=.json
 #FILE_JSON=$(ls -ptr /root/shared_v/${JSON_PREFIX}*${JSON_SUFFIX} |grep -v '/$' | tail -1 |tr -d '\r\n')
 FLAG_PATH="/tmp"
-tag=$(basename "$0")
+tag=${0##*/}
 
 # RX3(0x002F) 디코드는 BG_Check_for_pim.sh 와 공유한다. 두 벌로 두면 갈라지므로
 # lib 한 곳에만 둔다. 경로를 변수로 받는 것은 테스트에서 저장소 사본을 쓰기 위함이다.
@@ -69,7 +69,10 @@ CH_ODD_LINK=$LM_LINK_A     # ch1, ch3 → LINK_MODE Link A (드라이버 _R 테�
 ENABLE_VAL="true"
 DISABLE_VAL="false"
 result=0;
-timestamp=`date +"%Y-%m-%d %T,%3N"`
+_now=$EPOCHREALTIME
+printf -v timestamp '%(%Y-%m-%d %T)T' "${_now%[.,]*}"
+_us=${_now##*[.,]}
+timestamp="$timestamp,${_us:0:3}"
 
 # parse_ctrl3 / classify_ctrl3 의 출력 (command substitution 을 쓰면
 # 서브셸이라 값이 전달되지 않으므로 전역 변수로 주고받는다)
@@ -83,7 +86,8 @@ ctrl3_verdict="unknown"
 parse_ctrl3() {
     local raw val
     ctrl3_mode=0; ctrl3_locked=0; ctrl3_error=0; ctrl3_cmu=0
-    raw=$(printf '%s' "$1" | grep -oE '0[xX][0-9a-fA-F]+' | head -1)
+    raw=""
+    [[ $1 =~ 0[xX][0-9a-fA-F]+ ]] && raw=${BASH_REMATCH[0]}
     [ -n "$raw" ] || return 1
     val=$(( raw & CTRL3_VALID_MASK ))
     ctrl3_mode=$(( (val >> 4) & 0x3 ))
@@ -166,10 +170,11 @@ OK_NOTICE_INTERVAL_SEC="${OK_NOTICE_INTERVAL_SEC:-300}"
 log_ok() {
     local f now ts drv
     logger -p local0.debug "[CHK][$tag:$2] $3 OK"
-    mkdir -p "$STATE_DIR" 2>/dev/null || return 0
+    [ -d "$STATE_DIR" ] || mkdir -p "$STATE_DIR" 2>/dev/null || return 0
     f="${STATE_DIR}/ok_notice_ts_$1"
-    now=$(date +%s)
-    ts=$(cat "$f" 2>/dev/null | tr -d '\n')
+    now=$EPOCHSECONDS
+    ts=""
+    { IFS= read -r ts < "$f"; } 2>/dev/null
     [[ "$ts" =~ ^[0-9]+$ ]] || ts=0
     # 시계가 뒤로 가면 경과가 음수가 되어 영영 안 찍힌다. 그때는 즉시 한 번 찍고 갱신.
     [ $((now - ts)) -ge "$OK_NOTICE_INTERVAL_SEC" ] || [ $((now - ts)) -lt 0 ] || return 0
