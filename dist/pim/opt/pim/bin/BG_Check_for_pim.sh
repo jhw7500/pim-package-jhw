@@ -106,9 +106,23 @@ mask_to_chs() {
 # 시작 마커는 카메라 앱(gstApp) 또는 vcm(PIMCAM 구성)이 쓰고 지우지 않는다. 재부팅 없이 앱이
 # 죽으면 마커만 남아 있으므로, 마커가 있고 앱 프로세스도 있을 때만 재생 중으로 본다(#213).
 # 앱 이름은 이 프로세스를 띄운 start_cam.sh 의 해석 결과(PIM_CAMERA_APP: gstApp|PIMCAM)를 쓴다.
+#
+# 프로세스는 한 번 찾은 pid 를 기억해 두고, 그 pid 의 comm 이 여전히 앱 이름인지만 본다(fork 없음).
+# pid 가 사라졌거나 다른 프로그램이 그 번호를 쓰면 pgrep 으로 다시 찾는다. 묻는 것은 pgrep -x 와 같다 —
+# 그 이름의 프로세스가 있는가. (그 번호가 같은 이름의 스레드로 다시 쓰여도 comm 은 읽힌다. 스레드 이름이
+# 앱 이름인 것은 앱 자신의 스레드뿐이라 답은 같다.) pgrep 은 한 번에 CPU 약 90ms 를 써서 매 바퀴 돌리지 않는다(#272).
+gstapp_pid=""
 gstapp_playing() {
-    [ -f "${PIM_CAMERA_SESSION_TIME_FILE:-/tmp/start_video_time_chk}" ] &&
-        pgrep -x "${PIM_CAMERA_APP:-gstApp}" >/dev/null 2>&1
+    local app="${PIM_CAMERA_APP:-gstApp}" comm=""
+    [ -f "${PIM_CAMERA_SESSION_TIME_FILE:-/tmp/start_video_time_chk}" ] || return 1
+    if [ -n "$gstapp_pid" ]; then
+        { IFS= read -r comm < "${PIM_CAMERA_PROC_ROOT:-/proc}/$gstapp_pid/comm"; } 2>/dev/null
+        [ "$comm" = "$app" ] && return 0
+    fi
+    gstapp_pid=$(pgrep -x "$app" 2>/dev/null) || { gstapp_pid=""; return 1; }
+    gstapp_pid=${gstapp_pid%%$'\n'*}
+    [[ $gstapp_pid =~ ^[0-9]+$ ]] || gstapp_pid=""
+    return 0
 }
 
 # 에러 플래그 파일이 있는 채널을 "ch0 ch1" 형태로 나열한다.
@@ -150,8 +164,9 @@ uninit_log_ts=0
 check_driver_disconnect() {
     local mask_i2c2 mask_i2c1 disconnect_mask actual_disconnect
 
-    mask_i2c2=$(cat "$SYSFS_LINK_I2C2" 2>/dev/null | tr -d '\n')
-    mask_i2c1=$(cat "$SYSFS_LINK_I2C1" 2>/dev/null | tr -d '\n')
+    mask_i2c2=""; mask_i2c1=""
+    { IFS= read -r mask_i2c2 < "$SYSFS_LINK_I2C2"; } 2>/dev/null
+    { IFS= read -r mask_i2c1 < "$SYSFS_LINK_I2C1"; } 2>/dev/null
     # 눕히기 전에 원시값을 보존한다. 읽기 실패(빈 값)는 0 으로 두어 기존 동작을
     # 유지하고, -1 만 별도 상태로 남긴다.
     drv_raw_i2c2="${mask_i2c2:-0}"
@@ -211,9 +226,16 @@ fi
 cam_state_init
 
 function CLEAR_CHK_LOG() {
-	touch $FLAG_PATH/bg_chk_flag.bin
-	rm ${FLAG_PATH}/err_* 2>/dev/null
-	rm ${FLAG_PATH}/wifi_connected.log 2>/dev/null
+	local f
+	# 없을 때만 만든다. 내용은 MAKE_RESULT_FLAG 가 매 바퀴 다시 쓴다.
+	[ -e "$FLAG_PATH/bg_chk_flag.bin" ] || : > "$FLAG_PATH/bg_chk_flag.bin"
+	# 지울 표시가 하나라도 있을 때만 rm 을 한 번 띄운다.
+	for f in "$FLAG_PATH"/err_* "$FLAG_PATH/wifi_connected.log"; do
+		if [ -e "$f" ] || [ -L "$f" ]; then
+			rm -f "$FLAG_PATH"/err_* "$FLAG_PATH/wifi_connected.log" 2>/dev/null
+			break
+		fi
+	done
 }
 
 function MAKE_RESULT_FLAG() {

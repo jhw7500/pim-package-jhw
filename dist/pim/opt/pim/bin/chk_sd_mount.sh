@@ -1,8 +1,11 @@
 #!/bin/bash
 FLAG_PATH="/tmp"
 SUCCESS_VAL="/dev/mmcblk1p1"
-timestamp=`date +"%Y-%m-%d %T,%3N"`
-tag=$(basename "$0")
+_now=$EPOCHREALTIME
+printf -v timestamp '%(%Y-%m-%d %T)T' "${_now%[.,]*}"
+_us=${_now##*[.,]}
+timestamp="$timestamp,${_us:0:3}"
+tag=${0##*/}
 folder=/mnt/sd_cam/test
 file=sd_write_test
 
@@ -23,7 +26,7 @@ CHECK_MOUNT_WELL() {
 		fi
 	fi
 	
-	touch $folder/$file > /dev/null 2>&1
+	{ : >> $folder/$file; } > /dev/null 2>&1
 	if [ $? -eq 0 ]; then
 		#echo "touch ok"
 		rm $folder/$file > /dev/null 2>&1

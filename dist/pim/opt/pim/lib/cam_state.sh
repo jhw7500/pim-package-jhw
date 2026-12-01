@@ -153,7 +153,8 @@ cam_state_set() {
 }
 
 cam_state_touch() {
-    _cs_write timestamp "$(date +%s)"
+    # EPOCHSECONDS 는 bash 5.0+ 내장이라 fork 가 없다(점검 루프가 매 바퀴 두 번 부른다, #272).
+    _cs_write timestamp "$EPOCHSECONDS"
 }
 
 # ─────────────────────────────────────────────
