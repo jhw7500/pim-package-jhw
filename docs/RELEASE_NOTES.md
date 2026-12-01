@@ -1,5 +1,52 @@
 # PIM Package Release Notes
 
+## Unreleased (2026-12-01)
+
+### 1.0.0.6 — camera keys missing from the edgeconf are filled at start; the reject reason is logged (issue #270)
+
+- Package version is `1.0.0.6`. `dpkg --compare-versions 1.0.0.6 gt 1.0.0.5` is true.
+- The change history in `DEBIAN/control` has a `1.0.0.6` line, and the `1.0.0.5` line no longer
+  carries a gstApp commit hash.
+- **Missing keys are filled at start.** When the camera service starts or runs `apply-config`,
+  keys that are absent from `VHL_CAM` of the selected edgeconf are taken from the base template
+  (`edgeconf_pim_base.json`) while the runtime configuration document is built. The edgeconf
+  file itself is not changed. A value that is present is kept, including an explicit `false` or
+  `0`, and nothing inside an array is filled. `NETWORK.ETH1`, `ORD` and `VCM` are not filled.
+  Up to 1.0.0.5 the camera service did not start when any key was missing.
+- **Log.** When keys were filled, one `local0.notice` line is written:
+  `[CAM][cam_operate_control] CONFIG_FILLED: <count> source key(s) missing, filled from base defaults: <paths>`
+  (the path list is cut at 300 characters; a section that is missing as a whole is listed by its
+  name). When the configuration is rejected and the service cannot start, a `local0.err` line
+  `[CAM][cam_operate_control] CONFIG_INVALID: <reason>` is written, for example
+  `CONFIG_INVALID: runtime.VHL_CAM.capture must be an object`. Up to 1.0.0.5 the reason was not
+  logged anywhere.
+- **Unchanged.** A value whose type differs from the template (for example the older format in
+  which `VHL_CAM.capture` is a bare boolean) is not filled and is rejected as before;
+  `update_edgeconf` repairs such a file. The check applied when a published runtime document is
+  read still rejects a missing key. `update_edgeconf` and the installation procedure are
+  unchanged.
+- **Compared with `update_edgeconf`** (on the host). For the 1.0.0.4-format base template (4
+  missing keys), the 0.6.3.3-format base template (36) and configuration files collected from
+  development boards, 9 documents with 4 to 42 missing keys in total, the filled runtime document
+  equalled the one produced after `update_edgeconf` on every key of the base template. The only
+  difference is the per-channel `awb` key, which is not in the base template: only
+  `update_edgeconf` adds it, and gstApp uses its built-in default when it is absent. For 11
+  documents that already passed the check, the runtime candidate was byte-identical and no log
+  line was written.
+- **Note.** When a whole section such as `i2c1` or `i2c2` is absent from the edgeconf, the whole
+  section of the base template is used (the template enables all four channels). The still older
+  format that keeps channel settings outside those sections has a boolean `capture`, so it is
+  rejected; run `update_edgeconf` for it.
+- **gstApp binary.** Same source commit as 1.0.0.5 (`1a07588`), rebuilt from a different build
+  directory. Of the 36 ELF sections, 31 including `.text`, `.rodata` and `.data` equal those of
+  the 1.0.0.5 binary; the build id, the debug information and the symbol tables
+  (`.note.gnu.build-id`, `.debug_info`, `.debug_str`, `.symtab`, `.strtab`) differ. sha256
+  `1cad4314fdb6…`, 2,223,728 bytes.
+- **Two corrections to the 1.0.0.5 section**: the `local0.log` description of the boot that
+  could not start with an older-format file (corrected below), and the label that called the
+  boolean-`capture` format the 0.6.3.3 format. The 0.6.3.3 base template has an object there;
+  the boolean belongs to an older format.
+
 ## Unreleased (2026-11-30)
 
 ### 1.0.0.5 — edgeconf carries the capture chroma, G2D crop and direct YUV keys; gstApp updated (issue #268)
@@ -20,8 +67,8 @@
 - **Base template and upgrade.** The four keys are in `edgeconf_pim_base.json`, and
   `update_edgeconf` adds only the keys that are missing. It never overwrites an existing value,
   including an explicit `false`. A fresh install, a board upgraded from 1.0.0.4 and a board
-  upgraded from a 0.6.3.3-format configuration (`VHL_CAM.capture` a bare boolean) all get the
-  same defaults.
+  upgraded from an older-format configuration in which `VHL_CAM.capture` is a bare boolean all
+  get the same defaults.
 - **Runtime configuration check.** The keys are part of the base template, so the check requires
   them like every other base key. The boolean keys must be `true` or `false`, and `subsampling`
   must be an integer. An integer other than 444, 422 or 420 passes the check; gstApp logs a
@@ -30,8 +77,10 @@
   format older than 1.0.0.5) is rejected by the runtime configuration check with
   `runtime.VHL_CAM.g2d_crop is required`. If such a file is in `/root/shared_v` at the next start,
   the camera service does not start. On a development board `cam-operate` stayed `activating`,
-  the runtime configuration document and gstApp were absent, and `local0.log` had only a
-  `RUNTIME_UNAVAILABLE` line without the reason. `update_edgeconf`, which adds the missing keys,
+  the runtime configuration document and gstApp were absent, and `local0.log` had a
+  `camera startup transaction failed rc=64` line and a `RUNTIME_UNAVAILABLE` line every minute
+  but not the reason (1.0.0.6 changes this behaviour, see above). `update_edgeconf`, which adds
+  the missing keys,
   runs only at package installation (postinst, `install_deb.sh`) and in the factory
   initialisation scripts. After the package is installed, run `update_edgeconf` and reboot
   whenever an older-format file has been put in place, for example by a remote configuration

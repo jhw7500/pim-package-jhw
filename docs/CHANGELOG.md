@@ -1,5 +1,37 @@
 # PIM Package Changelog
 
+## 최신 변경사항 (2026-12-01) — 1.0.0.6 / edgeconf 에 없는 카메라 키를 시작 때 기준값으로 채우고 거부 사유를 로그에 남긴다 (이슈 #270)
+
+- 전달 패키지를 `pim-mp 1.0.0.6`으로 올렸다. `dpkg --compare-versions 1.0.0.6 gt 1.0.0.5`는 참이다.
+- `DEBIAN/control` 설명의 변경 이력에 `1.0.0.6` 줄을 더했고, `1.0.0.5` 줄의 gstApp 표기에서 커밋 해시를 뺐다.
+- **없는 키를 시작 때 채운다**: 카메라 서비스가 시작하거나 `apply-config` 를 할 때, 고른 edgeconf 의 `VHL_CAM` 에
+  없는 키만 기준 파일(`edgeconf_pim_base.json`) 값으로 채워 런타임 설정 문서를 만든다. edgeconf 파일은 바꾸지
+  않는다. 이미 있는 값은 명시한 `false`·`0` 을 포함해 그대로 두고, 배열 안은 채우지 않는다. `NETWORK.ETH1`,
+  `ORD`, `VCM` 은 채우지 않는다. 1.0.0.5 까지는 키가 하나라도 없으면 카메라 서비스가 시작하지 못했다.
+- **로그**: 키를 채웠으면 `local0.notice` 로
+  `[CAM][cam_operate_control] CONFIG_FILLED: <개수> source key(s) missing, filled from base defaults: <경로,…>`
+  한 줄을 남긴다(경로 목록은 300자에서 자른다. 구획이 통째로 없으면 그 구획 이름 하나로 적는다). 설정이 거부돼
+  시작하지 못하면 `local0.err` 로 `[CAM][cam_operate_control] CONFIG_INVALID: <사유>` 를 남긴다. 예:
+  `CONFIG_INVALID: runtime.VHL_CAM.capture must be an object`. 1.0.0.5 까지는 사유가 어디에도 남지 않았다.
+- **바뀌지 않은 것**: 값의 형식이 기준과 다르면(예: `VHL_CAM.capture` 가 불리언인 예전 형식) 채우지 않고 지금처럼
+  거부한다. 그런 파일은 `update_edgeconf` 가 고친다. 이미 게시된 런타임 설정 문서를 읽는 쪽의 검사는 키가 없으면
+  거부하는 그대로다. `update_edgeconf` 와 설치 절차는 바뀌지 않았다.
+- **`update_edgeconf` 와의 대조**(호스트): 1.0.0.4 형식 기준 설정(빠진 키 4개)과 0.6.3.3 형식 기준 설정(36개), 그리고
+  개발 중 보드에서 받아 둔 설정 파일을 합쳐 9건(빠진 키 4~42개)에서, 채운 런타임 설정과 `update_edgeconf` 를 돌린
+  뒤의 런타임 설정이 기준 파일의 키에서 모두 같았다. 다른 것은 기준 파일에 없는 채널별 `awb` 하나다. 이 키는
+  `update_edgeconf` 만 더하고, 없으면 gstApp 이 내장 기본값을 쓴다. 이미 검사를 통과하던 설정 11건은 런타임 설정
+  후보가 바이트 단위로 같고 로그 줄도 생기지 않았다.
+- **주의**: `i2c1`·`i2c2` 같은 구획이 edgeconf 에 통째로 없으면 기준 파일의 구획 전체가 들어간다(기준 파일은 네
+  채널을 모두 켠다). 채널 설정을 구획 밖에 둔 더 예전 형식은 `capture` 가 불리언이라 거부되고, 그때는
+  `update_edgeconf` 를 돌린다.
+- **gstApp 바이너리**: 소스는 1.0.0.5 와 같은 커밋(`1a07588`)이고 빌드 폴더만 바꿔 다시 빌드했다. ELF 36개 구역
+  가운데 `.text`·`.rodata`·`.data` 를 포함한 31개는 1.0.0.5 바이너리와 같고, 빌드 식별자·디버그 정보·심볼 표
+  다섯 구역(`.note.gnu.build-id`, `.debug_info`, `.debug_str`, `.symtab`, `.strtab`)만 다르다. sha256
+  `1cad4314fdb6…`, 2,223,728 바이트.
+- **1.0.0.5 절의 정정 두 곳**: 예전 형식 설정으로 시작하지 못한 부팅의 `local0.log` 서술(아래 절에 고쳐 적었다)과,
+  `VHL_CAM.capture` 가 불리언인 형식을 0.6.3.3 형식이라고 부른 표기다. 0.6.3.3 의 기준 설정은 `capture` 가
+  객체이고, 불리언은 그보다 앞선 형식이다.
+
 ## 최신 변경사항 (2026-11-30) — 1.0.0.5 / edgeconf 에 캡처 색차·G2D 잘라내기·직접 압축 키를 더하고 gstApp 을 올린다 (이슈 #268)
 
 - 전달 패키지를 `pim-mp 1.0.0.5`로 올렸다. `dpkg --compare-versions 1.0.0.5 gt 1.0.0.4`는 참이다.
@@ -15,14 +47,15 @@
     `444` 요청은 4:2:2 로 저장되고 사진의 명암이 전과 다르다.
 - **기본 파일과 업그레이드**: 네 키를 `edgeconf_pim_base.json` 에 넣었고, `update_edgeconf`가 없는 키만 기본값으로
   더한다. 이미 있는 값은 명시한 `false` 를 포함해 덮어쓰지 않는다. 새로 설치한 보드, 1.0.0.4 에서 올린 보드,
-  0.6.3.3 형식(`VHL_CAM.capture` 가 불리언) 설정에서 올린 보드 모두 같은 기본값을 받는다.
+  `VHL_CAM.capture` 가 불리언인 예전 형식 설정에서 올린 보드 모두 같은 기본값을 받는다.
 - **런타임 설정 검사**: 네 키는 기본 파일의 키이므로 다른 기본 파일 키와 같이 런타임 설정 검사에서 필수다.
   불리언 키는 `true`/`false` 여야 하고 `subsampling` 은 정수여야 한다. `subsampling` 이 444/422/420 이 아닌
   정수이면 검사는 통과하고, gstApp 이 경고를 남기고 444 로 쓴다.
 - **설정 파일을 통째로 바꿔 넣을 때**: 네 키가 없는 설정 파일(1.0.0.5 보다 앞선 형식)은 런타임 설정 검사가
   `runtime.VHL_CAM.g2d_crop is required` 로 거부한다. 그 파일이 `/root/shared_v` 에 있는 채로 다음에 시작하면
   카메라 서비스가 시작하지 못한다. 개발 보드에서는 `cam-operate` 가 `activating` 에 머물고 런타임 설정 문서와
-  gstApp 이 없었으며, `local0.log` 에는 `RUNTIME_UNAVAILABLE` 줄만 남고 거부 사유는 남지 않았다. 빠진 키를
+  gstApp 이 없었으며, `local0.log` 에는 `camera startup transaction failed rc=64` 줄과 1분마다의
+  `RUNTIME_UNAVAILABLE` 줄이 남고 거부 사유는 남지 않았다(1.0.0.6 에서 이 동작이 바뀌었다. 위 절). 빠진 키를
   채우는 `update_edgeconf` 는 패키지 설치(postinst, `install_deb.sh`)와 공장 초기화 스크립트에서만 돈다. 그래서
   설치 뒤에 원격 설정 업로드(vsd `UPLOAD_CONFIG`)나 백업 복원으로 예전 형식 파일을 넣었으면 `update_edgeconf` 를
   실행하고 재부팅한다. 개발 보드에서 1.0.0.4 형식 설정으로 이 절차를 밟아 정상 기동과, 설정이 업그레이드 직후와

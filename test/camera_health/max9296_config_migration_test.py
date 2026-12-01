@@ -91,11 +91,11 @@ def check_capture_key_migration() -> None:
     assert migrated == expected, "1.0.0.4 migration changed a value other than the four keys"
     assert migrated["VHL_CAM"]["fps"] == 7 and migrated["VHL_CAM"]["capture"]["quality"] == 60
 
-    # (b) 0.6.3.3 format: VHL_CAM.capture is a bare boolean.
+    # (b) pre-0.6.3.3 format: VHL_CAM.capture is a bare boolean (the 0.6.3.3 base already has an object).
     legacy = strip_capture_keys(json.loads(BASE.read_text(encoding="utf-8")))
     legacy["VHL_CAM"]["capture"] = True
     migrated = migrate(legacy)
-    assert capture_keys(migrated) == defaults, "0.6.3.3 document did not get the four defaults"
+    assert capture_keys(migrated) == defaults, "bare-boolean capture document did not get the four defaults"
     assert migrated["VHL_CAM"]["capture"]["enable"] is True, "bare capture boolean was not kept as enable"
 
     # (c) operator-set values survive, including explicit false.
