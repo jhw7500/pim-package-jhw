@@ -121,6 +121,8 @@
 │ id                   │ 문자열            │ RTSP 서버 인증 ID (예: "user")                     │
 │ app                  │ "gstApp"          │ 카메라 앱 (현재 gstApp만 사용)                     │
 │ muxer                │ "mp4" / "mkv"     │ 출력 컨테이너                                      │
+│ enc                  │ "h265" / "h264"   │ 인코더 코덱. 기본 "h265". 녹화 파일과 RTSP 에      │
+│                      │                   │ 함께 적용되고 채널별로 나눌 수 없음                │
 │ tmp_path             │ 경로              │ 임시 녹화 경로 (예: "/dev/shm")                    │
 │ sd_tmp_path          │ 경로              │ SD 카드 보조 tmp                                   │
 │ final_path           │ 경로              │ 최종 저장 경로 (예: "/mnt/sd_cam")                 │
@@ -131,6 +133,16 @@
 ```
 
 **팁**: SD 카드가 빠진 상태로 부팅하면 자동으로 `tmp_path`가 `/dev/shm`로 임시 변경되고, 마운트 복구 시 원래 값으로 돌아갑니다.
+
+### enc — 인코더 코덱
+
+gstApp이 `.VHL_CAM.enc`를 읽어 녹화 파일과 RTSP 스트림을 같은 코덱으로 인코딩합니다. 채널별로 나눌 수 없습니다. 1.0.0.9부터 기준값은 `"h265"`입니다. 그 전에는 기준 설정에 이 키가 없어서 gstApp 기본값인 H.264로 동작했습니다.
+
+- **설치·업그레이드**: `enc`가 없거나 문자열이 아니면(`null` 포함) `"h265"`를 적습니다. 이미 적힌 문자열은 그대로 둡니다.
+- **카메라 시작**: 설정에 `enc`가 없으면 기준값 `"h265"`로 채워서 실행합니다. 설정 파일은 바꾸지 않고 `CONFIG_FILLED` 로그를 남깁니다. `enc`가 있는데 문자열이 아니면(`null` 포함) 채우지 않고 `CONFIG_INVALID: runtime.VHL_CAM.enc must be str`로 거부해 카메라가 시작하지 않습니다. 1.0.0.8까지는 이런 값에서 gstApp이 기본값 H.264로 동작했습니다.
+- **H.264로 쓰려면** `"enc": "h264"`를 적고 채널의 `profile`을 9~12로 맞춥니다(8절).
+- `"h264"`·`"h265"`가 아닌 문자열은 설정 검사를 통과하지만 gstApp이 오류 로그를 남기고 H.264로 동작합니다.
+- 녹화 파일을 읽는 쪽과 RTSP를 받는 쪽이 H.265를 지원해야 합니다.
 
 ---
 
@@ -276,8 +288,11 @@ RTSP 스트림 튜닝.
 │ gop                  │ [rec,rtsp] 0~300│ 키프레임 간격(프레임). 기본 [0, 0].              │
 │                      │ 0 = fps 연동    │ 0이면 그 스트림 fps로 치환 = 1초 간격.           │
 │                      │                 │ 300 초과분은 VPU wrapper가 300으로 자름          │
-│ profile              │ [rec,rtsp] 9~12 │ H.264 프로파일. 9=Baseline 10=Main               │
-│                      │                 │ 11=High 12=High10 (프로파일명 문자열 아님)       │
+│ profile              │ [rec,rtsp]      │ 프로파일 번호(이름 문자열 아님). 코덱마다 다름   │
+│                      │ h264: 9~12      │ 9=Baseline 10=Main 11=High 12=High10             │
+│                      │ h265: 0~2       │ 0=Main 1=Main Still Picture 2=Main10             │
+│                      │                 │ 범위 밖이면 gstApp이 오류 로그를 남기고 그       │
+│                      │                 │ 코덱의 기본값(h264 9, h265 0)을 씀               │
 │ quant                │ [rec,rtsp] -1~51│ 초기 QP. -1=자동. 고정 QP가 아니라               │
 │                      │                 │ 레이트컨트롤의 시작점                            │
 │ qp_min               │ [rec,rtsp] 0~51 │ QP 하한. 0 = 미설정(HW 기본값 유지)              │
@@ -355,7 +370,9 @@ RTSP 스트림 튜닝.
          "awb": "d65" }
 ```
 
-**예시 4 — ch1만 화질 우선(High 프로파일 + QP 범위 제한)**
+**예시 4 — ch1만 화질 우선(H.264 High 프로파일 + QP 범위 제한)**
+
+`profile` 11은 H.264 번호입니다. `VHL_CAM.enc`가 `"h264"`일 때만 맞고, 기본 코덱 `"h265"`에서는 0~2를 씁니다.
 ```json
 "ch1": { "enable": true, "vflip": false, "hflip": false,
          "ae_on": true, "ae_gain": 256, "bps": [4096, 2048],
@@ -398,7 +415,10 @@ RTSP 스트림 튜닝.
 
 - `awb` 누락 → `"auto"`
 - `gop` 누락 → `[0, 0]` (= fps 연동, 키프레임 1초 간격)
-- `profile` 누락 → `[9, 9]` (Baseline)
+- `enc` 누락 또는 문자열이 아닌 값 → `"h265"`
+- `profile` 누락 → 그 설정의 코덱 기본값. `enc`가 `"h265"`면 `[0, 0]`(Main), 아니면 `[9, 9]`(H.264 Baseline)
+- `profile`에 그 코덱의 범위(h264 9~12, h265 0~2) 밖 숫자가 있으면 같은 기본값으로 바꿉니다.
+  0 이상의 범위 밖 정수(예: `"h265"`에서 9)라면 gstApp이 기동 때 오류 로그와 함께 고르던 값과 같아서 인코딩은 그대로이고, 기동마다 남던 오류 로그만 없어집니다.
 - `quant` 누락 → `[-1, -1]` (자동)
 - `qp_min` / `qp_max` 누락 → `[0, 0]` (미설정 = HW 기본값)
 - `led_flash` 객체 누락 → `{ "enable": false, "wiper": 63, "flash_delay": 128 }`
@@ -427,8 +447,8 @@ RTSP 스트림 튜닝.
   이 라인은 "edgeconf에서 이렇게 읽었다"는 뜻이지 "인코더에 먹었다"는 뜻은 아닙니다.
 - **적용 실패는 경고로만 드러납니다** — `profile`/`qp-min`/`qp-max`가 플러그인에 없으면
   `encoder has no '<속성>' property, <값> not applied` 경고가 남습니다. 이 경고가 보이면
-  `gst-inspect-1.0 vpuenc_h264 | grep -E 'qp-min|qp-max|profile'` 로 확인하세요 —
-  `profile`은 i.MX8MP에서만, `qp-min`/`qp-max`는 i.MX8MP와 i.MX8MM에서 노출됩니다
+  `gst-inspect-1.0 vpuenc_hevc | grep -E 'qp-min|qp-max|profile'` 로 확인하세요(`enc`가 `"h264"`면 `vpuenc_h264`) —
+  `vpuenc_h264` 기준으로 `profile`은 i.MX8MP에서만, `qp-min`/`qp-max`는 i.MX8MP와 i.MX8MM에서 노출됩니다. 이 보드(i.MX8MP)의 `vpuenc_hevc`는 세 속성을 모두 노출합니다
 - **실측 확인** — 프로파일은 `ffprobe -show_streams` 의 `profile` 필드,
   gop은 녹화 파일의 키프레임 간격(`ffprobe -select_streams v -show_frames` 의
   `key_frame=1` 간격)으로 봅니다
@@ -449,4 +469,4 @@ RTSP 스트림 튜닝.
 
 ## 11. `edgeconf_cis_base.json`과의 차이
 
-CIS 모델은 별도 base 파일(`edgeconf_cis_base.json`)을 사용합니다. 두 파일의 주요 차이는 `SENSORS` 섹션과 디바이스 매핑 일부이며, **VHL_CAM의 카메라 채널 스키마(awb / led_flash / 인코더 튜닝 키 포함)는 동일**합니다.
+CIS 모델은 별도 base 파일(`edgeconf_cis_base.json`)을 사용합니다. 두 파일의 주요 차이는 `SENSORS` 섹션과 디바이스 매핑 일부이며, **VHL_CAM의 카메라 채널 스키마(awb / led_flash / 인코더 튜닝 키 포함)는 동일**합니다. 다만 1.0.0.9부터 기본 코덱 값은 다릅니다. pim 기준 파일에는 `enc` `"h265"`와 `profile` `[0, 0]`이 있고, cis 기준 파일에는 `enc`가 없으며 `profile`은 `[9, 9]`입니다.

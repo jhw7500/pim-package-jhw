@@ -129,6 +129,80 @@ def check_unfilled_keys_match_updater() -> None:
     )
 
 
+CHANNELS = (("i2c2", "ch0"), ("i2c2", "ch1"), ("i2c1", "ch2"), ("i2c1", "ch3"))
+
+
+def profiles(document: dict) -> list:
+    return [document["VHL_CAM"][bus][channel]["profile"] for bus, channel in CHANNELS]
+
+
+def codec_document(enc, channel_profiles) -> dict:
+    # Base document with VHL_CAM.enc set (removed when None) and one profile per channel (removed when None).
+    document = json.loads(BASE.read_text(encoding="utf-8"))
+    if enc is None:
+        document["VHL_CAM"].pop("enc")
+    else:
+        document["VHL_CAM"]["enc"] = enc
+    for (bus, channel), profile in zip(CHANNELS, channel_profiles):
+        if profile is None:
+            document["VHL_CAM"][bus][channel].pop("profile")
+        else:
+            document["VHL_CAM"][bus][channel]["profile"] = list(profile)
+    return document
+
+
+def check_default_codec_migration() -> None:
+    base = json.loads(BASE.read_text(encoding="utf-8"))
+    assert base["VHL_CAM"]["enc"] == "h265", "base does not carry the default codec"
+    assert profiles(base) == [[0, 0]] * 4, "base profiles are not the H.265 default"
+
+    # (a) 1.0.0.8 format: no enc key, profiles at the old backfill default (H.264 Baseline) or absent.
+    # The codec becomes h265, and the H.264 numbers, which are out of range for H.265, become the
+    # H.265 default gstApp would fall back to at start. Nothing else may be touched.
+    old = operator_edits(codec_document(None, [[9, 9], [9, 9], [9, 9], None]))
+    migrated = migrate(old)
+    assert migrated["VHL_CAM"]["enc"] == "h265", "document without enc did not get h265"
+    assert profiles(migrated) == [[0, 0]] * 4, f"H.264 profile numbers survived under h265: {profiles(migrated)}"
+    expected = migrate(operator_edits(json.loads(BASE.read_text(encoding="utf-8"))))
+    assert migrated == expected, "codec migration changed a value other than enc and profile"
+    assert migrate(migrated) == migrated, "running the updater twice changed the codec or profiles"
+
+    # (b) explicit h265: in-range numbers survive, out-of-range numbers become 0 one element at a time,
+    # and a missing key gets the H.265 default.
+    hevc = migrate(codec_document("h265", [[2, 1], [10, 1], [9, 9], None]))
+    assert hevc["VHL_CAM"]["enc"] == "h265"
+    assert profiles(hevc) == [[2, 1], [0, 1], [0, 0], [0, 0]], f"h265 profiles: {profiles(hevc)}"
+
+    # (c) an operator-chosen h264 survives with H.264 numbers; out-of-range numbers become 9.
+    avc = migrate(codec_document("h264", [[10, 9], [0, 12], [9, 9], None]))
+    assert avc["VHL_CAM"]["enc"] == "h264", "migration overwrote an explicit h264"
+    assert profiles(avc) == [[10, 9], [9, 12], [9, 9], [9, 9]], f"h264 profiles: {profiles(avc)}"
+
+    # (d) any other enc string is kept as written and handled like h264, which is what gstApp falls back to.
+    other = migrate(codec_document("hevc", [[0, 0]] * 4))
+    assert other["VHL_CAM"]["enc"] == "hevc", "migration rewrote an unknown enc string"
+    assert profiles(other) == [[9, 9]] * 4, f"unknown enc profiles: {profiles(other)}"
+
+    # (e) an enc that is not a string (a written null included) is treated like a missing key. Left as it
+    # is, the runtime check would refuse the document at camera start now that enc is a base key.
+    for bad in (None, False, 1, ["h264"]):
+        document = codec_document("h264", [[9, 9]] * 4)
+        document["VHL_CAM"]["enc"] = bad
+        fixed = migrate(document)
+        assert fixed["VHL_CAM"]["enc"] == "h265", f"non-string enc {bad!r} became {fixed['VHL_CAM']['enc']!r}"
+        assert profiles(fixed) == [[0, 0]] * 4, f"non-string enc {bad!r} profiles: {profiles(fixed)}"
+
+    # (f) values the updater must leave alone do not stop it from fixing the rest. Each updater step is
+    # "jq ... > tmp && mv", so a jq error would skip the whole step silently and keep every channel's
+    # H.264 numbers: a profile that is not an array stays as written while the other channels are fixed,
+    # and a non-number element stays while its out-of-range neighbour is replaced.
+    document = codec_document(None, [[9, 9], ["9", 9], [9, 9], [9, 9]])
+    document["VHL_CAM"]["i2c2"]["ch0"]["profile"] = "9"
+    odd = migrate(document)
+    assert odd["VHL_CAM"]["enc"] == "h265"
+    assert profiles(odd) == ["9", ["9", 0], [0, 0], [0, 0]], f"odd profiles: {profiles(odd)}"
+
+
 def main() -> int:
     legacy = json.loads(BASE.read_text(encoding="utf-8"))
     for bus, channels in (("i2c2", ("ch0", "ch1")),
@@ -197,10 +271,11 @@ def main() -> int:
 
     check_capture_key_migration()
     check_unfilled_keys_match_updater()
+    check_default_codec_migration()
 
     print(
         "PASS: edgeconf migration backfills crop defaults and preserves "
-        "MAX9296 crop/LED controls and the capture keys"
+        "MAX9296 crop/LED controls and the capture keys, and sets the default codec"
     )
     return 0
 
