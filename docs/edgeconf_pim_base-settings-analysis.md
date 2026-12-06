@@ -1,7 +1,7 @@
 # `edgeconf_pim_base.json` 설정값 가이드
 
 **대상 파일**: `/opt/pim/config/edgeconf_pim_base.json` (공장 기본값 템플릿)
-**런타임 파일**: `/root/shared_v/edgeconf_pim.json` (부팅 시 base를 보강해 사용)
+**런타임 파일**: `/root/shared_v/edgeconf_pim.json` (설치 때 `update_edgeconf` 가 보강, 9절 참조)
 **작성일**: 2026-05-07
 
 > 깊은 동작·코드 매핑(레지스터, V4L2 CID, AP1302 AWB 매핑 등)은 `RELEASE_NOTES_version_0.6.1.md` 참조. 이 문서는 운영자가 설정값을 고를 때 보는 **요약 가이드**입니다.
@@ -411,7 +411,12 @@ RTSP 스트림 튜닝.
 
 ## 9. 누락 키 자동 보강
 
-부팅 시 시스템이 base 파일을 보강합니다. 다음 키는 누락되면 자동으로 채워지므로 직접 안 적어도 됩니다:
+보강은 두 곳에서 하고, 하는 일이 다릅니다.
+
+- **`update_edgeconf`** 는 설정 파일(`/root/shared_v/edgeconf_pim.json`)을 직접 고칩니다. 패키지 설치(postinst), `install_deb.sh`, 공장 초기화 때 돌고 손으로도 돌릴 수 있습니다. **부팅 때는 돌지 않습니다.**
+- **카메라 시작**(부팅 포함)은 설정 파일을 고치지 않습니다. 빠진 키만 기준 파일 값으로 런타임 문서에 채우고(`CONFIG_FILLED` 로그), 이미 있는 값은 건드리지 않습니다.
+
+아래 목록은 `update_edgeconf` 의 규칙입니다. 이 키들은 누락되면 그때 채워지므로 직접 안 적어도 됩니다:
 
 - `awb` 누락 → `"auto"`
 - `gop` 누락 → `[0, 0]` (= fps 연동, 키프레임 1초 간격)
@@ -431,7 +436,13 @@ RTSP 스트림 튜닝.
 - `VHL_CAM.g2d_crop` 누락 → `true`
 - `app` → `"gstApp"`로 강제
 
-구식 평탄 키(`bitrate`, `cam_chN`, `chN.exp_time`, `vflip`/`hflip` 최상위 등)는 부팅 시 자동 삭제됩니다 — 적어도 사라집니다.
+구식 평탄 키(`bitrate`, `cam_chN`, `chN.exp_time`, `vflip`/`hflip` 최상위 등)는 `update_edgeconf` 가 돌 때 삭제됩니다 — 적어도 사라집니다.
+
+카메라 시작 때는 `enc` 와 `profile` 이 위 목록과 다르게 처리됩니다. 재부팅으로는 설정 파일이 고쳐지지 않으므로, 설치 뒤에 설정 파일을 넣었거나 손으로 고쳤다면 `update_edgeconf` 를 한 번 돌립니다.
+
+- `enc` 가 빠져 있으면 런타임 문서에 기준값 `"h265"` 가 채워집니다. `enc` 가 있는데 문자열이 아니면(`null` 등) `"h265"` 로 바꾸지 않고 시작을 거부합니다(`runtime.VHL_CAM.enc must be str`). 카메라가 뜨지 않습니다.
+- `profile` 이 빠져 있으면 `enc` 와 상관없이 기준값 `[0, 0]` 이 채워집니다. `enc` 가 `"h264"` 여도 `[9, 9]` 가 아닙니다.
+- 그 코덱의 범위 밖 `profile` 이 이미 있으면 그대로 둡니다. 0 이상의 정수라면 gstApp 이 기동 때 채널마다 오류 로그를 남기고 그 코덱의 기본값(H.264 는 9, H.265 는 0)으로 동작합니다.
 
 ---
 

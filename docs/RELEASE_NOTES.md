@@ -13,9 +13,16 @@
   one run. CPU (four cores = 100%) was 25.2–27.0% for the board and 7.5–7.6% for gstApp with
   H.264, and 23.8–24.2% and 6.9–7.0% with H.265. At 720p 60 fps and 640×360 120 fps the two
   codecs lost the same amount (0.11–0.18%). The default codec was chosen from this measurement.
-  - The measurement was not taken on the product package as shipped. It used a test dtb, the
-    external ISI module, and a test driver and gstApp build; only the link rate was the product
-    value. The product configuration itself was not measured.
+  - The measurement above was not taken on the product package as shipped. It used a test dtb,
+    the external ISI module, and a test driver and gstApp build; only the link rate was the
+    product value.
+  - The product configuration was measured as well. On `.4` with the test setup removed and
+    1.0.0.9 installed (built-in ISI driver, the package's max9296 driver and gstApp), the same
+    four channels at FHD 30 fps and 1024 kbps were measured for 240 s per run, two runs per
+    codec, alternating. Skipped frames were 0.01–0.04% per port with H.265 and 3.89–4.42% with
+    H.264. CPU (four cores = 100%, two samples of 61–62 s per run) was 21.7–22.3% for the board
+    and 6.9–7.0% for gstApp with H.265, and 25.1–25.7% and 7.6% with H.264. gstApp was the
+    package's binary started with two frame-trace options added.
   - The cause of the higher loss with H.264 was not found.
 - **What changed.**
   - `edgeconf_pim_base.json`: `VHL_CAM.enc` is added with the value `"h265"`, and the `profile`
@@ -47,8 +54,10 @@
   the configuration with `update_edgeconf` and does not start the camera service. The camera
   comes up with the new configuration at its next start, a reboot included. That the new check
   rejects a runtime document published before the installation (no `enc`) with
-  `runtime.VHL_CAM.enc is required` was confirmed on the host. Board behaviour between the
-  installation and the reboot was not checked.
+  `runtime.VHL_CAM.enc is required` was confirmed on the host. On `.4`, with the camera running
+  when `dpkg -i` was run, `cam-operate` and `ord` were inactive right after the installation and
+  30 s later, no gstApp was running and `/run/pim-camera/config/edgeconf_pim.json` did not
+  exist. The camera came up after the reboot.
 - **An old-format configuration put in place after the installation.** When a file without `enc`
   arrives through a remote configuration upload or a backup restore, the camera start fills only
   `enc` with the base value `"h265"` in the runtime document (`CONFIG_FILLED` log; the file is
@@ -84,7 +93,16 @@
   `enc` removed and `profile` set to `[9, 9]` was given to the installed 1.0.0.8 script and to
   the new script. Only the new script's result has `enc` `"h265"` and `[0, 0]` for the four
   channels, the two results differ in those five paths only, and a second run changes nothing.
-  Start and recording after installing the package and rebooting were not checked.
+- **Installation check** (`.4`, test setup removed). With a four-channel FHD 30 fps
+  configuration that has `enc` removed and `profile` set to `[9, 9]`, 1.0.0.8 recorded four
+  H.264 (Constrained Baseline) files. Installing 1.0.0.9 with `dpkg -i` in that state changed
+  five paths in the configuration file and nothing else: `enc` added and the four channel
+  `profile` values. After the reboot the runtime document had `enc` `"h265"` and the four
+  recorded files were HEVC (Main); the same held after one application restart
+  (`gstapp_restart`). The codec was read from closed recording files with ffprobe. Running
+  `update_edgeconf` afterwards on the board's original configuration (two channels at 15 fps
+  with `"enc": "h265"` written) changed no path. The codec of the RTSP streams was not checked
+  by receiving them.
 - **Out of scope.** Whether the receiving side (RTSP receivers, programs that read the recorded
   files) supports H.265 was not checked. `edgeconf_cis_base.json` (the source of
   `/etc/defaultconf.json` when the model name does not start with `pim-`) was not changed: it
