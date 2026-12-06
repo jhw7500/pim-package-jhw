@@ -376,6 +376,37 @@ class RuntimeConfigTests(unittest.TestCase):
         self.assertEqual(base["i2c2"]["dz"], second.document["VHL_CAM"]["i2c2"]["dz"])
         self.assertEqual(base, runtime._consumed_schema()["VHL_CAM"])
 
+    def test_stage_fills_a_missing_codec_with_the_base_default(self) -> None:
+        self.assertEqual("h265", json.loads(EDGE_TEMPLATE_PATH.read_text(encoding="utf-8"))["VHL_CAM"]["enc"])
+        source = self.write_edge_without([("enc",)])
+        before = source.read_bytes()
+        document, output = self.stage_main()
+        self.assertEqual("h265", document["VHL_CAM"]["enc"])
+        self.assertEqual(before, source.read_bytes())
+        runtime.validate_runtime(document)
+        self.assertEqual("FILLED 1 VHL_CAM.enc", output.strip())
+
+    def test_stage_keeps_an_explicit_codec(self) -> None:
+        def edit(vhl):
+            vhl["enc"] = "h264"
+
+        self.write_edge_without([], edit=edit)
+        document, output = self.stage_main()
+        self.assertEqual("h264", document["VHL_CAM"]["enc"])
+        self.assertNotIn("FILLED", output)
+
+    def test_stage_rejects_a_codec_that_is_not_a_string(self) -> None:
+        # enc is a base key, so a present value of another type (a written null included) is refused
+        # like any other wrong-typed base key; only an absent key is filled.
+        for bad in (None, False, 1):
+            with self.subTest(enc=bad):
+                self.write_edge_without([], edit=lambda vhl, bad=bad: vhl.update(enc=bad))
+                with self.assertRaises(SystemExit):
+                    with contextlib.redirect_stderr(io.StringIO()) as stderr:
+                        runtime.main(["stage", "--source-root", str(self.source), "--candidate", str(self.root / "c.json"), "--result", str(self.root / "r.json")])
+                self.assertIn("runtime.VHL_CAM.enc must be str", stderr.getvalue())
+                self.assertFalse((self.root / "c.json").exists())
+
     def test_stage_keeps_operator_values_and_prints_nothing_when_nothing_is_filled(self) -> None:
         def edit(vhl):
             vhl["capture"]["subsampling"] = 420

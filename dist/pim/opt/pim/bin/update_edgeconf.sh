@@ -173,6 +173,7 @@ jq '.VHL_CAM.log_level |= if . == null then 5 else . end |
 .VHL_CAM.id |= if . == null then "user" else . end |
 .VHL_CAM.fps |= if . == null then 15 else . end |
 .VHL_CAM.muxer |= if . == null then "mp4" else . end |
+.VHL_CAM.enc |= if type == "string" then . else "h265" end |
 .VHL_CAM.app = "gstApp"
 ' "$FILE_JSON" > "$TMP_JSON" && mv "$TMP_JSON" "$FILE_JSON"
 
@@ -333,13 +334,19 @@ jq --argjson key0 "$ch3_en" --argjson key1 "$ch3_rotate" --argjson key2 "$bps" '
 | .VHL_CAM.i2c1.ch3 |= (if .bps == null then .bps = [$key2,2048] else . end)' "$FILE_JSON" > "$TMP_JSON" && mv "$TMP_JSON" "$FILE_JSON"
 
 echo "check encoder tuning per channel"
-# vpuenc_h264 tuning, all [rec, rtsp] pairs like bps. 기본값은 종전 실효값과
-# 같으므로 backfill 자체로는 동작이 바뀌지 않는다.
+# 인코더(vpuenc_h264 / vpuenc_hevc) tuning, all [rec, rtsp] pairs like bps. 기본값은
+# 종전 실효값과 같으므로 backfill 자체로는 동작이 바뀌지 않는다.
 #   gop     : 키프레임 간격(프레임), 0..300.
 #             0 = fps 연동(1초 간격) — gstApp 이 기동 시 해당 스트림 fps 로
 #             치환한다. fps 를 바꾸면 간격도 따라간다.
 #             상한 300 은 VPU wrapper 의 ENC_MAX_GOP_SIZE (초과분은 조용히 잘림).
-#   profile : 9=Baseline 10=Main 11=High 12=High10 (int, not a name)
+#   profile : 코덱(.VHL_CAM.enc)마다 번호가 다르다 (int, not a name)
+#               h264: 9=Baseline 10=Main 11=High 12=High10, 기본 9
+#               h265: 0=Main 1=Main Still Picture 2=Main10, 기본 0
+#             키가 없으면 그 설정의 코덱 기본값을 넣는다. 그 코덱의 범위 밖 숫자도
+#             같은 기본값으로 바꾼다 — gstApp 이 기동 때 오류 로그와 함께 고르는 값과
+#             같으므로 인코딩은 그대로이고 기동마다 남던 오류 로그만 없어진다.
+#             (enc 가 h265 가 아니면 gstApp 처럼 h264 로 본다.)
 #   quant   : initial QP, -1..51, -1 = auto
 #   qp_min  : 0..51, 0 = unset (VPU wrapper only honours > 0)
 #   qp_max  : 0..51, 0 = unset
@@ -347,9 +354,17 @@ echo "check encoder tuning per channel"
 #       0 이상이면 통과한다 — 10kbps 미만은 VPU 가 자동값으로 대체하고,
 #       60000kbps 초과는 wrapper 가 클램프한다.
 # Arrays MUST stay exactly 2 elements — gstApp ignores the whole key otherwise.
-jq 'def enc_defaults:
+jq '(.VHL_CAM.enc == "h265") as $hevc
+| (if $hevc then 0 else 9  end) as $profile_min
+| (if $hevc then 2 else 12 end) as $profile_max
+| (if $hevc then 0 else 9  end) as $profile_default
+| def enc_defaults:
       (if .gop     == null then .gop     = [0, 0]   else . end)
-    | (if .profile == null then .profile = [9, 9]   else . end)
+    | (if .profile == null then .profile = [$profile_default, $profile_default] else . end)
+    | (if (.profile | type) == "array"
+       then .profile |= map(if type == "number" and (. < $profile_min or . > $profile_max)
+                            then $profile_default else . end)
+       else . end)
     | (if .quant   == null then .quant   = [-1, -1] else . end)
     | (if .qp_min  == null then .qp_min  = [0, 0]   else . end)
     | (if .qp_max  == null then .qp_max  = [0, 0]   else . end);

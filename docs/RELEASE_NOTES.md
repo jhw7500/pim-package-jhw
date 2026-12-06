@@ -1,5 +1,114 @@
 # PIM Package Release Notes
 
+## Unreleased (2026-12-06)
+
+### 1.0.0.9 — the default codec is H.265 (issue #280)
+
+- Package version is `1.0.0.9`. `dpkg --compare-versions 1.0.0.9 gt 1.0.0.8` is true.
+- The change history in `DEBIAN/control` has a `1.0.0.9` line.
+- **Why.** Up to 1.0.0.8 the base configuration (`edgeconf_pim_base.json`) had no `VHL_CAM.enc`
+  key, so gstApp encoded with its own default, H.264. On `.4`, four channels at FHD 30 fps and
+  1024 kbps, 240 s per run, the frames skipped at the application (counted by the application
+  trace) were 5.0–6.0% with H.264 in all four runs and 0.07% and 0.10% per port with H.265 in
+  one run. CPU (four cores = 100%) was 25.2–27.0% for the board and 7.5–7.6% for gstApp with
+  H.264, and 23.8–24.2% and 6.9–7.0% with H.265. At 720p 60 fps and 640×360 120 fps the two
+  codecs lost the same amount (0.11–0.18%). The default codec was chosen from this measurement.
+  - The measurement above was not taken on the product package as shipped. It used a test dtb,
+    the external ISI module, and a test driver and gstApp build; only the link rate was the
+    product value.
+  - The product configuration was measured as well. On `.4` with the test setup removed and
+    1.0.0.9 installed (built-in ISI driver, the package's max9296 driver and gstApp), the same
+    four channels at FHD 30 fps and 1024 kbps were measured for 240 s per run, two runs per
+    codec, alternating. Skipped frames were 0.01–0.04% per port with H.265 and 3.89–4.42% with
+    H.264. CPU (four cores = 100%, two samples of 61–62 s per run) was 21.7–22.3% for the board
+    and 6.9–7.0% for gstApp with H.265, and 25.1–25.7% and 7.6% with H.264. gstApp was the
+    package's binary started with two frame-trace options added.
+  - The cause of the higher loss with H.264 was not found.
+- **What changed.**
+  - `edgeconf_pim_base.json`: `VHL_CAM.enc` is added with the value `"h265"`, and the `profile`
+    of the four channels goes from `[9, 9]` (H.264 Baseline) to `[0, 0]` (H.265 Main).
+  - `update_edgeconf.sh`: writes `"h265"` when `enc` is missing or is not a string (a written
+    `null` included). A missing channel `profile` gets the default of that configuration's codec
+    (`[0, 0]` when `enc` is `"h265"`, otherwise `[9, 9]`). A number outside the codec's range
+    (h264 9–12, h265 0–2) is replaced by the same default, one element at a time. For an
+    out-of-range integer of 0 or more this is the value gstApp already picked at start, with an
+    error log. A `profile` that is not an array and an element that is not a number are left as
+    they are.
+- **What an upgrade changes.** A configuration without `enc` (the base format up to 1.0.0.8)
+  gets `"h265"` at install time and its `profile` becomes `[0, 0]`. `enc` cannot be set per
+  channel, so recorded files and the RTSP streams switch to H.265 together. A `profile` chosen
+  for H.264 (for example `[11, 11]`) is not kept. A configuration that already has `enc` keeps
+  its value; only `profile` numbers outside that codec's range are replaced.
+- **To stay on H.264.** Write `"enc": "h264"` in the configuration. Written before the upgrade,
+  the `profile` values are kept as well. Written after the upgrade, also set `profile` to 9–12
+  or run `update_edgeconf` once; otherwise gstApp logs an error for each channel at start and
+  uses Baseline (9).
+- **Runtime configuration check.** `enc` is now a base key, so the runtime configuration check
+  requires it and requires a string, like the other base keys (the same rule as the four capture
+  keys in 1.0.0.5; whether the value is `"h264"` or `"h265"` is not checked). A configuration
+  whose `enc` is present but not a string (`null`, `false`, a number) is refused at camera start
+  with `runtime.VHL_CAM.enc must be str` and the camera does not start. Up to 1.0.0.8 gstApp ran
+  with its default, H.264, for such a value. At install time `update_edgeconf` turns such a
+  value into `"h265"`, so this only concerns a file put in place after the installation.
+- **Installation order.** The installation stops the camera service (preinst); postinst fixes
+  the configuration with `update_edgeconf` and does not start the camera service. The camera
+  comes up with the new configuration at its next start, a reboot included. That the new check
+  rejects a runtime document published before the installation (no `enc`) with
+  `runtime.VHL_CAM.enc is required` was confirmed on the host. On `.4`, with the camera running
+  when `dpkg -i` was run, `cam-operate` and `ord` were inactive right after the installation and
+  30 s later, no gstApp was running and `/run/pim-camera/config/edgeconf_pim.json` did not
+  exist. The camera came up after the reboot.
+- **An old-format configuration put in place after the installation.** When a file without `enc`
+  arrives through a remote configuration upload or a backup restore, the camera start fills only
+  `enc` with the base value `"h265"` in the runtime document (`CONFIG_FILLED` log; the file is
+  not changed). A `profile` that is present is not touched at start, so with `[9, 9]` left in
+  the file gstApp logs an error for each channel and uses Main (0). Running `update_edgeconf`
+  cleans the file.
+- **Unchanged.** The gstApp binary and gstApp's own default (H.264). The runtime document always
+  carries `enc`, so that default is used only when `enc` is a string other than `"h264"` or
+  `"h265"`. The fill values of `gop`, `quant`, `qp_min` and `qp_max` and all other keys.
+- **What may change along with the codec.** In a configuration where `rtsp_tune.frame_id_sei`
+  was switched on by hand, gstApp turned the feature off with a warning under H.264; under H.265
+  it is on. The base file and `update_edgeconf` do not carry this key.
+- **Test** (host, jq 1.6 and 1.7.1).
+  - `max9296_config_migration_test.py` has a default-codec check. A 1.0.0.8-format document
+    without `enc` becomes `"h265"` with `[0, 0]`, nothing else changes, and a second run changes
+    nothing. An explicit `"h265"` or `"h264"` is kept and only out-of-range numbers are replaced,
+    element by element. An unknown string is kept and handled with the H.264 range. An `enc`
+    that is not a string (`null`, `false`, a number, an array) becomes `"h265"`. A `profile` that
+    is not an array and an element that is not a number stay as written while the other channels
+    are fixed. The check fails on the code before this change and on eight mutants that each
+    change one part of the script (script not changed, `enc` fill removed, `enc` fill only when
+    missing, `enc` always overwritten, out-of-range replacement removed, H.264 range not
+    enforced, element number check removed, `profile` array check removed).
+  - `runtime_config_test.py` has three new tests. A source without `enc` gets `"h265"` in the
+    runtime document and the source file is not changed (fails on the code before this change).
+    An `enc` that is not a string is refused at start (fails on the code before this change). An
+    explicit `"h264"` is kept (a preservation check that also passes before the change).
+  - The old and the new `update_edgeconf` were run on the same three inputs. For the 1.0.0.8
+    base configuration and an operator-edited configuration the results differ only in the added
+    `enc` and the four channel `profile` values; for a configuration with `enc` set to `"h264"`
+    there is no difference. The result files of the two jq versions are byte-identical.
+- **Board check** (`.4`, bash 5.0.17 and jq 1.6). A copy of the board's own configuration with
+  `enc` removed and `profile` set to `[9, 9]` was given to the installed 1.0.0.8 script and to
+  the new script. Only the new script's result has `enc` `"h265"` and `[0, 0]` for the four
+  channels, the two results differ in those five paths only, and a second run changes nothing.
+- **Installation check** (`.4`, test setup removed). With a four-channel FHD 30 fps
+  configuration that has `enc` removed and `profile` set to `[9, 9]`, 1.0.0.8 recorded four
+  H.264 (Constrained Baseline) files. Installing 1.0.0.9 with `dpkg -i` in that state changed
+  five paths in the configuration file and nothing else: `enc` added and the four channel
+  `profile` values. After the reboot the runtime document had `enc` `"h265"` and the four
+  recorded files were HEVC (Main); the same held after one application restart
+  (`gstapp_restart`). The codec was read from closed recording files with ffprobe. Running
+  `update_edgeconf` afterwards on the board's original configuration (two channels at 15 fps
+  with `"enc": "h265"` written) changed no path. The codec of the RTSP streams was not checked
+  by receiving them.
+- **Out of scope.** Whether the receiving side (RTSP receivers, programs that read the recorded
+  files) supports H.265 was not checked. `edgeconf_cis_base.json` (the source of
+  `/etc/defaultconf.json` when the model name does not start with `pim-`) was not changed: it
+  has no `enc` and its `profile` is `[9, 9]`. `update_edgeconf` fixes `enc` and `profile`
+  whatever the model.
+
 ## Unreleased (2026-12-02)
 
 ### 1.0.0.8 — the camera monitor daemon no longer starts helper processes to read its status files (issue #274)
