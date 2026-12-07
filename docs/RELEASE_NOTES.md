@@ -31,13 +31,15 @@
   640×360, 60 for 1280×720, 30 for 1920×1080) may deliver fewer frames than requested, and the
   only sign of that is the `over mode max` kernel warning. The verified product specification is
   still four channels at 1920×1080 30 fps.
-  - With an fps of 121 or more in the configuration the driver refuses the prepare request and
-    gstApp does not start. In 1.0.0.9 a configuration above the per-resolution limit did not
-    start either (gstApp refused it before asking the driver). How the camera monitor daemon
-    tries to recover in this case was not checked for this version.
+  - The package's runtime configuration check (`camera_runtime_config.py`) accepts an fps of 1
+    to 1000; 0 and more than 1000 are refused at camera start, when the runtime document is
+    built (this check is unchanged). With 121 to 1000 in the configuration the driver refuses
+    the prepare request and gstApp does not start. In 1.0.0.9 a configuration above the
+    per-resolution limit did not start either (gstApp refused it before asking the driver). How
+    the camera monitor daemon tries to recover in this case was not checked for this version.
 - **Unchanged.** The base configuration (`edgeconf_pim_base.json`), `update_edgeconf`, the
-  default codec (H.265) and the package scripts. The package scripts have no check that limits
-  the configured fps (`cam_fps_stack.sh` only uses it to judge a measurement).
+  default codec (H.265), the runtime configuration check above and the other package scripts.
+  `cam_fps_stack.sh` only uses the configured fps to judge a measurement.
 - **Test** (host).
   - Build check: with clean sources at the same path as the previous builds, `./make-for-imx8`
     built `172a76a` and `1a07588` with the same sha256 as the previous builds. `2ef82e5` and
@@ -49,6 +51,32 @@
     previous build and not in the new one.
   - `test/ord/version_query_test.sh` and `test/camera_health/systemd_recovery_contract_test.py`
     pass.
+- **Installation check** (one development board, starting from the 1.0.0.9 product state). The
+  package was built from the commit `deb7c1e` tree with `./docker/build.sh`
+  (`pim-mp-1.0.0.10.deb`, sha256 `aecdce8b975b…`). Compared with 1.0.0.9 built the same way,
+  3 of 317 files differ: `DEBIAN/control`, `opt/pim/driver/max9296.ko` and
+  `usr/local/bin/gstApp`. `dpkg -i` while the camera was running (two channels at 1920×1080
+  15 fps, H.265) exited 0 and changed none of the 186 paths of the configuration file. Right
+  after the installation and 30 s later `cam-operate` and `ord` were inactive and gstApp was not
+  running, as with 1.0.0.9. After the reboot the loaded max9296 had the new build's srcversion,
+  the running gstApp matched the packaged file, and the two recorded files were HEVC.
+- **Product measurement** (same board; a wrapper that adds frame-trace options to the packaged
+  gstApp and a disabled reboot key were used only during the measurement and restored
+  afterwards). Skipped frames were counted per port by the application trace; CPU was measured
+  over 61 s twice, four cores = 100%.
+  - Four channels at 1920×1080 30 fps, H.265 1024 kbps, 240 s: skipped 0.042% and 0.028%,
+    received 29.81 and 29.82 fps. CPU: board 21.9% and 22.1%, gstApp 6.9% and 7.0%. No driver
+    warning after the application started. Four HEVC (Main, 1920x1080, 30/1) recordings.
+  - Four channels at 640×360 120 fps, H.265 1024 kbps, 120 s: skipped 0.056% and 0.063%,
+    received 119.06 fps on both ports. CPU: board 30.3% and 29.4%, gstApp 17.2% and 16.6%. Four
+    HEVC (Main, 640x360, 120/1) recordings. One kernel warning
+    (`max9296_configure_shared_fsync_locked peer mode=2560x720 fps=120 max_fps=60 over mode
+    max`): the requested mode is within the mode table, and why the peer link's mode read as
+    2560x720 was not checked.
+  - The recorded files carry the configured frame count (1800 and 7200 frames in 60 s), so the
+    received frames were counted by the trace, not from the files.
+  - Afterwards the original configuration was restored: no path differs from the configuration
+    before the test, and the two recorded files were HEVC again.
 
 ## Unreleased (2026-12-06)
 
