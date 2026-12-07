@@ -1,5 +1,5 @@
 Package: pim-mp
-Version: 1.0.0.9
+Version: 1.0.0.10
 Replaces: cis
 Breaks: cis
 Section: test
@@ -89,3 +89,4 @@ Description: PIM application
 1.0.0.7 : the periodic check loop starts far fewer short-lived processes (lower CPU use), check results unchanged
 1.0.0.8 : the camera monitor daemon reads its status files with shell builtins instead of helper processes (lower CPU use), decisions unchanged
 1.0.0.9 : default codec H.265 (edgeconf enc key in the base file, written on install when missing or not a string), channel profile defaults follow the codec
+1.0.0.10 : camera fps limit moved to the max9296 driver (1 to 120 per channel, over the mode maximum only a kernel warning), gstApp fps sum and per-resolution limits removed

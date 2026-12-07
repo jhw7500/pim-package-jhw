@@ -1,5 +1,55 @@
 # PIM Package Release Notes
 
+## Unreleased (2026-12-07)
+
+### 1.0.0.10 — the fps limit lives in the max9296 driver only (issue #282)
+
+- Package version is `1.0.0.10`. `dpkg --compare-versions 1.0.0.10 gt 1.0.0.9` is true.
+- The change history in `DEBIAN/control` has a `1.0.0.10` line.
+- **Why.** Up to 1.0.0.9 the fps was limited in three places. gstApp did not start when the sum
+  of the enabled channels' fps exceeded a per-resolution budget (240 for 640×360 and 1280×720,
+  180 for 1920×1080) or when a channel's fps exceeded a per-resolution limit (120 for 640×360,
+  60 for 1280×720, 30 for 1920×1080), and the max9296 driver refused a prepare request above the
+  mode table's maximum fps with `-EINVAL`. A configuration such as four channels at 640×360
+  120 fps (sum 480) therefore did not start. The sensor (AR0234) rating, 120 fps, is now the
+  per-channel limit, and the driver is the only place that decides it.
+- **What changed.**
+  - `max9296.ko`: build of max9296 `2ef82e5`. A request above the mode table's maximum fps is
+    accepted up to 120 with a kernel warning (`over mode max`). 0 and 121 or more are refused
+    with `-EINVAL` by the prepare request, the frame-interval set and the format set. The only
+    commits that changed driver source since the previous build (`172a76a`) are the three of
+    this change.
+  - `gstApp`: build of gstApp `a6701b5`. The fps sum budget and the per-resolution channel
+    limit are removed. An unsupported resolution, an fps of 0, and different fps on the two CSI
+    ports are still refused. This is the only source change since the previous build
+    (`1a07588`).
+  - `.github/binary-manifest.json`: sha256, size, source commit and note of both entries are
+    updated, and `over mode max` is added to the driver's required strings.
+- **What an upgrade changes.** The configuration file is not changed. Configurations that
+  gstApp refused to start (for example four channels at 640×360 120 fps, 1280×720 at 61–120 fps,
+  1920×1080 at 31–120 fps) now start. A configuration above the mode table's maximum fps (120 for
+  640×360, 60 for 1280×720, 30 for 1920×1080) may deliver fewer frames than requested, and the
+  only sign of that is the `over mode max` kernel warning. The verified product specification is
+  still four channels at 1920×1080 30 fps.
+  - With an fps of 121 or more in the configuration the driver refuses the prepare request and
+    gstApp does not start. In 1.0.0.9 a configuration above the per-resolution limit did not
+    start either (gstApp refused it before asking the driver). How the camera monitor daemon
+    tries to recover in this case was not checked for this version.
+- **Unchanged.** The base configuration (`edgeconf_pim_base.json`), `update_edgeconf`, the
+  default codec (H.265) and the package scripts. The package scripts have no check that limits
+  the configured fps (`cam_fps_stack.sh` only uses it to judge a measurement).
+- **Test** (host).
+  - Build check: with clean sources at the same path as the previous builds, `./make-for-imx8`
+    built `172a76a` and `1a07588` with the same sha256 as the previous builds. `2ef82e5` and
+    `a6701b5` were built the same way and shipped. No errors; the warning counts equal those of
+    the reference builds (15 for the driver, 8 for gstApp).
+  - `python3 tools/verify_binaries.py --strict`: every entry matches the manifest.
+  - `strings`: every required string in the manifest is present. The driver carries
+    `over mode max`. gstApp's sum-budget refusal message (`max fps over`) appears once in the
+    previous build and not in the new one.
+  - `test/ord/version_query_test.sh` and `test/camera_health/systemd_recovery_contract_test.py`
+    pass.
+
 ## Unreleased (2026-12-06)
 
 ### 1.0.0.9 — the default codec is H.265 (issue #280)
