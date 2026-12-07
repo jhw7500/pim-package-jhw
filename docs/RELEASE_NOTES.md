@@ -2,6 +2,27 @@
 
 ## Unreleased (2026-12-07)
 
+### 1.0.0.11 — the driver guide in the package describes the 1.0.0.10 fps behaviour (issue #284)
+
+- Package version is `1.0.0.11`. `dpkg --compare-versions 1.0.0.11 gt 1.0.0.10` is true.
+- The change history in `DEBIAN/control` has a `1.0.0.11` line.
+- **Why.** `build.sh` installs `docs/max9296/V4L2_CTRL_GUIDE.md` in `/opt/pim/docs/`. The file
+  was not updated in 1.0.0.9 or 1.0.0.10, and three passages disagreed with the driver that
+  1.0.0.10 ships (max9296 `2ef82e5`). The table in section 1.1 had the column "driver request
+  limit" and gave 30 for 1280×720 (the driver's mode table says 60). Section 3.3 said that an
+  fps the mode does not allow is still refused with `-EINVAL`, and section 3.6 said
+  "1920x1080, 1280x720: up to 30 FPS".
+- **What changed.** The three passages now describe the driver. A request above the mode
+  table's maximum (30 for 1920×1080, 60 for 1280×720, 120 for 640×360) proceeds up to 120 with
+  a kernel warning (`over mode max`); 0 and 121 or more are refused with `-EINVAL`. The
+  exposure-write warning applies from 31 to 120 fps whatever the mode
+  (`max9296_exposure_policy_decision` in `max9296_360p_policy.h`). Passages that exist only in
+  the package copy are unchanged.
+- **Unchanged.** Driver and gstApp binaries, configuration files, the base configuration and
+  the package scripts. Behaviour is that of 1.0.0.10.
+- **Test** (host). `test/ord/version_query_test.sh` and
+  `test/camera_health/systemd_recovery_contract_test.py` pass.
+
 ### 1.0.0.10 — the fps limit lives in the max9296 driver only (issue #282)
 
 - Package version is `1.0.0.10`. `dpkg --compare-versions 1.0.0.10 gt 1.0.0.9` is true.
