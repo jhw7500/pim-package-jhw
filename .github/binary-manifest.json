@@ -4,13 +4,13 @@
   "binaries": [
     {
       "path": "dist/pim/usr/local/bin/gstApp",
-      "sha256": "1cad4314fdb61bdceb6b2114f1fc90a4600c839f3fead20924ba89e12483d526",
-      "size": 2223728,
+      "sha256": "a2fcf3b4bda903d0c1439201c09f478b4b5220a91f5008e194a5d533c26ff319",
+      "size": 2221160,
       "mode": "100755",
       "arch": "aarch64",
       "source": {
         "repo": "jhw7500/gstApp",
-        "commit": "1a07588",
+        "commit": "a6701b5",
         "build": "./make-for-imx8 (Yocto SDK 5.10-hardknott, cortexa53-crypto-poky-linux)"
       },
       "required_strings": [
@@ -26,22 +26,22 @@
         "g2d_crop",
         "subsampling"
       ],
-      "note": "MAX9296 병렬 prepare와 edgeconf 기반 640x360/crop 제어 통합본이다. crop_enable, 공통 dz, 채널별 dz_x/dz_y를 prepare 전에 원자 적용하고 single-camera에서는 실제 활성 슬롯으로 AE/gain/exposure를 전달한다. 31~120 FPS manual exposure는 경고 후 JSON seed를 적용하고 AE auto는 seed를 생략한다. HD/FHD 30 FPS와 360p 120 FPS 상한을 제어 I2C 전에 preflight한다. malformed edgeconf 배열은 기동 시 거부한다. required_strings의 MAX9296_PREPARE, MAX9296_CROP, MAX9296_EXPOSURE, owner lock 경로가 빠진 바이너리는 이 계약을 제공하지 않는다. camera-health v1 producer도 유지한다. 2026-09-15 갱신: gstApp master 41b02dd 기준. 설정 접근자를 목적지 타입별로 분리해(json_get_string/json_get_bool) 값 타입이 틀릴 때 목적지를 다른 폭으로 쓰던 메모리 손상을 없앴다(이슈 #116). 재파싱 시 이전 문서를 붙들어 dangling 을 없앤 이슈 #112 수정도 포함한다. 1a07588 은 캡처 키 subsampling / g2d_crop / direct_yuv, 인코더 경로 g2d_crop 키, 한 쌍에 채널 하나만 켠 turbo 캡처 충돌(crash) 수정을 더한다."
+      "note": "MAX9296 병렬 prepare와 edgeconf 기반 640x360/crop 제어 통합본이다. crop_enable, 공통 dz, 채널별 dz_x/dz_y를 prepare 전에 원자 적용하고 single-camera에서는 실제 활성 슬롯으로 AE/gain/exposure를 전달한다. 31~120 FPS manual exposure는 경고 후 JSON seed를 적용하고 AE auto는 seed를 생략한다. 해상도별 fps 상한 preflight 는 a6701b5 에서 없앴다(아래). malformed edgeconf 배열은 기동 시 거부한다. required_strings의 MAX9296_PREPARE, MAX9296_CROP, MAX9296_EXPOSURE, owner lock 경로가 빠진 바이너리는 이 계약을 제공하지 않는다. camera-health v1 producer도 유지한다. 2026-09-15 갱신: gstApp master 41b02dd 기준. 설정 접근자를 목적지 타입별로 분리해(json_get_string/json_get_bool) 값 타입이 틀릴 때 목적지를 다른 폭으로 쓰던 메모리 손상을 없앴다(이슈 #116). 재파싱 시 이전 문서를 붙들어 dangling 을 없앤 이슈 #112 수정도 포함한다. 1a07588 은 캡처 키 subsampling / g2d_crop / direct_yuv, 인코더 경로 g2d_crop 키, 한 쌍에 채널 하나만 켠 turbo 캡처 충돌(crash) 수정을 더한다. a6701b5 는 채널 fps 합계 한도(640x360·1280x720 240, 1920x1080 180)와 해상도별 채널 fps 상한(120·60·30)을 지워 fps 정책을 max9296 드라이버의 prepare 에 맡긴다(jhw7500/gstApp#166, 이슈 #165). 지원 해상도·fps 0·두 CSI 의 fps 불일치 거부는 남는다. 1a07588...a6701b5 의 코드 변경은 #166 뿐이다. 직전 배포본과 같은 경로(~/ai/opencode/projects/gstApp, 공용 checkout 대신 bind mount 한 사본)에서 빌드했고, 같은 방법으로 1a07588 을 빌드하면 직전 배포본(1cad4314fdb6…)과 바이트가 같았다."
     },
     {
       "path": "dist/pim/opt/pim/driver/max9296.ko",
-      "sha256": "ed0f2e54bb6b55ec6cb033a337e6fff840ec34cf2b89531ce73c7e0ddc8773d2",
-      "size": 1128560,
+      "sha256": "12f4a5fe0d812b85b925b7eaf8a87c53c25004eb04fbed3f130ed4bb5cdc646c",
+      "size": 1139680,
       "mode": "100644",
       "arch": "aarch64",
       "storage": "lfs",
       "module_version": "2.12",
       "source": {
         "repo": "jhw7500/max9296",
-        "commit": "172a76a",
+        "commit": "2ef82e5",
         "build": "./make-for-imx8 clean && ./make-for-imx8 -j4 (Yocto SDK 5.10-hardknott, cortexa53-crypto-poky-linux)"
       },
-      "note": "MAX9296 172a76a build다(SW_VERSION 은 2.12 그대로라 module_version 도 2.12). 직전 배포본(0df95e9)과의 차이는 PR #112·#115·#116 머지이고, 드라이버 소스를 바꾼 것은 #112(+28/-42)와 #116(+242/-3)이다 — git diff --stat 0df95e9 172a76a -- '*.c' '*.h' 는 max9296.c 1개 +270/-45, #115 는 판정 스크립트뿐이다. #112(이슈 #111): FSYNC 상태를 펄스 잠금 안에서 기록해, 정지 뒤 상태가 RUNNING 으로 되살아나던 경합을 없앤다. #116(이슈 #110): 콜드 초기화가 ISP 마다 R0x2000 을 다운로드 전·다운로드 뒤·설정 뒤 세 번 확인하고, 기동하지 않은 ISP 가 있으면 prepare 를 0 이 아닌 errno 로 실패시킨다(이전에는 errno 0 으로 성공을 보고했다). 커널 로그 'AP1302 boot check failed'/'boot check passed' 와 health_raw 최상위 가산 필드 isp_boot 가 생겼고 필수 키는 그대로다. 그래서 AP1302 가 기동하지 않는 보드에서는 prepare 실패가 그대로 드러난다 — max9296 세션 보고에 따르면 .6 에서 이 모듈로 S/W 재부팅 15회 중 6회 검출, 그중 2회는 재시도 prepare 로 회복했다(증적: max9296 artifacts/board-20261019-issue110-dual). module srcversion 은 0938DCF9B88888E03FAF05B 다. 깨끗한 172a76a 소스를 같은 경로(~/ai/opencode/projects/max9296)에서 따로 두 번 빌드해(2026-10-19 01:47 max9296 세션, 03:12 이 세션) 바이트 동일했다. .ko sha256 이 __LINE__ 과 빌드 경로에 따라 달라지는 점은 0df95e9 배포 노트와 같다. 모드별 FPS 상한·crop/dz·노출 보존·전원차단 prepare 거부 게이트 등 기존 기능 설명은 0df95e9 배포 노트(커밋 bdbf642)를 따른다. 실기 전달률은 이 빌드에서 측정하지 않았다.",
+      "note": "MAX9296 2ef82e5 build다(SW_VERSION 은 2.12 그대로라 module_version 도 2.12, srcversion 49C44824EB06EE9938DB792). 직전 배포본(172a76a)과의 드라이버 소스 차이는 jhw7500/max9296#123(이슈 #122)뿐이다 — 172a76a...2ef82e5 에서 바뀐 코드 파일은 max9296.c·max9296_360p_policy.h 와 그 시험이고 나머지는 문서·CI 다. #122: 모드 표 max_fps 를 넘는 fps 를 거부하지 않고 rate-limited 커널 경고 'over mode max' 를 남긴 뒤 진행한다. 0 과 121 이상(MAX9296_FPS_HARD_MAX 120, AR0234 정격)은 prepare·s_frame_interval·set_fmt 에서 -EINVAL 이다. 640x360 의 0x2020 창은 31~120, 프레임 간격 열거는 모든 모드에서 1~120 이다. 모드 상한을 넘긴 구성은 실제 fps 가 요청보다 낮을 수 있다(.4 에서 4채널 FHD 31 요청 → 수신 약 30.4 fps). 깨끗한 소스를 직전 배포본과 같은 경로(~/ai/opencode/projects/max9296)에서 빌드했다 — 공용 checkout 은 건드리지 않고 사본을 사용자 네임스페이스 안에서 그 경로에 bind mount 했다. 같은 방법으로 172a76a 를 빌드하면 직전 배포본(ed0f2e54bb6b…)과 바이트가 같았다. AP1302 기동 확인 등 기존 기능 설명은 172a76a 배포 노트(커밋 45c0ecb)를 따른다.",
       "required_strings": [
         "dev_attr_prepare",
         "max9296_prepare_adopt_power_locked",
@@ -49,7 +49,8 @@
         "max9296_apply_cached_crop",
         "exposure write outside qualified range",
         "AP1302 boot check failed",
-        "isp_boot"
+        "isp_boot",
+        "over mode max"
       ]
     },
     {
