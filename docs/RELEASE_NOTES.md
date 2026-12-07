@@ -1,5 +1,83 @@
 # PIM Package Release Notes
 
+## Unreleased (2026-12-07)
+
+### 1.0.0.10 — the fps limit lives in the max9296 driver only (issue #282)
+
+- Package version is `1.0.0.10`. `dpkg --compare-versions 1.0.0.10 gt 1.0.0.9` is true.
+- The change history in `DEBIAN/control` has a `1.0.0.10` line.
+- **Why.** Up to 1.0.0.9 the fps was limited in three places. gstApp did not start when the sum
+  of the enabled channels' fps exceeded a per-resolution budget (240 for 640×360 and 1280×720,
+  180 for 1920×1080) or when a channel's fps exceeded a per-resolution limit (120 for 640×360,
+  60 for 1280×720, 30 for 1920×1080), and the max9296 driver refused a prepare request above the
+  mode table's maximum fps with `-EINVAL`. A configuration such as four channels at 640×360
+  120 fps (sum 480) therefore did not start. The sensor (AR0234) rating, 120 fps, is now the
+  per-channel limit, and the driver is the only place that decides it.
+- **What changed.**
+  - `max9296.ko`: build of max9296 `2ef82e5`. A request above the mode table's maximum fps is
+    accepted up to 120 with a kernel warning (`over mode max`). 0 and 121 or more are refused
+    with `-EINVAL` by the prepare request, the frame-interval set and the format set. The only
+    commits that changed driver source since the previous build (`172a76a`) are the three of
+    this change.
+  - `gstApp`: build of gstApp `a6701b5`. The fps sum budget and the per-resolution channel
+    limit are removed. An unsupported resolution, an fps of 0, and different fps on the two CSI
+    ports are still refused. This is the only source change since the previous build
+    (`1a07588`).
+  - `.github/binary-manifest.json`: sha256, size, source commit and note of both entries are
+    updated, and `over mode max` is added to the driver's required strings.
+- **What an upgrade changes.** The configuration file is not changed. Configurations that
+  gstApp refused to start (for example four channels at 640×360 120 fps, 1280×720 at 61–120 fps,
+  1920×1080 at 31–120 fps) now start. A configuration above the mode table's maximum fps (120 for
+  640×360, 60 for 1280×720, 30 for 1920×1080) may deliver fewer frames than requested, and the
+  only sign of that is the `over mode max` kernel warning. The verified product specification is
+  still four channels at 1920×1080 30 fps.
+  - The package's runtime configuration check (`camera_runtime_config.py`) accepts an fps of 1
+    to 1000; 0 and more than 1000 are refused at camera start, when the runtime document is
+    built (this check is unchanged). With 121 to 1000 in the configuration the driver refuses
+    the prepare request and gstApp does not start. In 1.0.0.9 a configuration above the
+    per-resolution limit did not start either (gstApp refused it before asking the driver). How
+    the camera monitor daemon tries to recover in this case was not checked for this version.
+- **Unchanged.** The base configuration (`edgeconf_pim_base.json`), `update_edgeconf`, the
+  default codec (H.265), the runtime configuration check above and the other package scripts.
+  `cam_fps_stack.sh` only uses the configured fps to judge a measurement.
+- **Test** (host).
+  - Build check: with clean sources at the same path as the previous builds, `./make-for-imx8`
+    built `172a76a` and `1a07588` with the same sha256 as the previous builds. `2ef82e5` and
+    `a6701b5` were built the same way and shipped. No errors; the warning counts equal those of
+    the reference builds (15 for the driver, 8 for gstApp).
+  - `python3 tools/verify_binaries.py --strict`: every entry matches the manifest.
+  - `strings`: every required string in the manifest is present. The driver carries
+    `over mode max`. gstApp's sum-budget refusal message (`max fps over`) appears once in the
+    previous build and not in the new one.
+  - `test/ord/version_query_test.sh` and `test/camera_health/systemd_recovery_contract_test.py`
+    pass.
+- **Installation check** (one development board, starting from the 1.0.0.9 product state). The
+  package was built from the commit `deb7c1e` tree with `./docker/build.sh`
+  (`pim-mp-1.0.0.10.deb`, sha256 `aecdce8b975b…`). Compared with 1.0.0.9 built the same way,
+  3 of 317 files differ: `DEBIAN/control`, `opt/pim/driver/max9296.ko` and
+  `usr/local/bin/gstApp`. `dpkg -i` while the camera was running (two channels at 1920×1080
+  15 fps, H.265) exited 0 and changed none of the 186 paths of the configuration file. Right
+  after the installation and 30 s later `cam-operate` and `ord` were inactive and gstApp was not
+  running, as with 1.0.0.9. After the reboot the loaded max9296 had the new build's srcversion,
+  the running gstApp matched the packaged file, and the two recorded files were HEVC.
+- **Product measurement** (same board; a wrapper that adds frame-trace options to the packaged
+  gstApp and a disabled reboot key were used only during the measurement and restored
+  afterwards). Skipped frames were counted per port by the application trace; CPU was measured
+  over 61 s twice, four cores = 100%.
+  - Four channels at 1920×1080 30 fps, H.265 1024 kbps, 240 s: skipped 0.042% and 0.028%,
+    received 29.81 and 29.82 fps. CPU: board 21.9% and 22.1%, gstApp 6.9% and 7.0%. No driver
+    warning after the application started. Four HEVC (Main, 1920x1080, 30/1) recordings.
+  - Four channels at 640×360 120 fps, H.265 1024 kbps, 120 s: skipped 0.056% and 0.063%,
+    received 119.06 fps on both ports. CPU: board 30.3% and 29.4%, gstApp 17.2% and 16.6%. Four
+    HEVC (Main, 640x360, 120/1) recordings. One kernel warning
+    (`max9296_configure_shared_fsync_locked peer mode=2560x720 fps=120 max_fps=60 over mode
+    max`): the requested mode is within the mode table, and why the peer link's mode read as
+    2560x720 was not checked.
+  - The recorded files carry the configured frame count (1800 and 7200 frames in 60 s), so the
+    received frames were counted by the trace, not from the files.
+  - Afterwards the original configuration was restored: no path differs from the configuration
+    before the test, and the two recorded files were HEVC again.
+
 ## Unreleased (2026-12-06)
 
 ### 1.0.0.9 — the default codec is H.265 (issue #280)
