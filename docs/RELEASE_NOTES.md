@@ -7,17 +7,19 @@
 - Package version is `1.0.0.11`. `dpkg --compare-versions 1.0.0.11 gt 1.0.0.10` is true.
 - The change history in `DEBIAN/control` has a `1.0.0.11` line.
 - **Why.** `build.sh` installs `docs/max9296/V4L2_CTRL_GUIDE.md` in `/opt/pim/docs/`. The file
-  was not updated in 1.0.0.9 or 1.0.0.10, and three passages disagreed with the driver that
+  was not updated in 1.0.0.9 or 1.0.0.10, and four passages disagreed with the driver that
   1.0.0.10 ships (max9296 `2ef82e5`). The table in section 1.1 had the column "driver request
   limit" and gave 30 for 1280×720 (the driver's mode table says 60). Section 3.3 said that an
   fps the mode does not allow is still refused with `-EINVAL`, and section 3.6 said
-  "1920x1080, 1280x720: up to 30 FPS".
-- **What changed.** The three passages now describe the driver. A request above the mode
+  "1920x1080, 1280x720: up to 30 FPS". Section 5.0, which exists only in the package copy, said
+  that the operating fps limit is 30 for FHD and HD and 120 for 360p.
+- **What changed.** The four passages now describe the driver. A request above the mode
   table's maximum (30 for 1920×1080, 60 for 1280×720, 120 for 640×360) proceeds up to 120 with
   a kernel warning (`over mode max`); 0 and 121 or more are refused with `-EINVAL`. The
   exposure-write warning applies from 31 to 120 fps whatever the mode
-  (`max9296_exposure_policy_decision` in `max9296_360p_policy.h`). Passages that exist only in
-  the package copy are unchanged.
+  (`max9296_exposure_policy_decision` in `max9296_360p_policy.h`). Section 5.0 now gives the
+  mode table's maximum (FHD 30, HD 60, 360p 120, see section 1.1); the rest of the passages that
+  exist only in the package copy are unchanged.
 - **Unchanged.** Driver and gstApp binaries, configuration files, the base configuration and
   the package scripts. Behaviour is that of 1.0.0.10.
 - **Test** (host). `test/ord/version_query_test.sh` and

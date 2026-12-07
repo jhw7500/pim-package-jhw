@@ -450,8 +450,8 @@ jq -e . "$CONF.360p.tmp"
 원본을 백업한 뒤 같은 파일시스템에서 원자 교체하고
 `cam_hard_reset.sh -s -S` 또는 `init_cam.sh`를 실행한다. FHD는
 `cam_width=1920, cam_height=1080`, HD는 `1280,720`, 360p는 `640,360`으로
-선택하며 crop 키는 어느 해상도에서도 독립적으로 쓸 수 있다. 운영 FPS 상한은
-FHD/HD 30, 360p 120이다. 360p fragment의 FPS는 30이며 120 FPS 시험 시 같은 모듈에서
+선택하며 crop 키는 어느 해상도에서도 독립적으로 쓸 수 있다. 모드 표 최대 FPS는
+FHD 30, HD 60, 360p 120이다(1.1절). 360p fragment의 FPS는 30이며 120 FPS 시험 시 같은 모듈에서
 `max9296_640x360_120_fragment.json`을 적용하고 하드 리셋한다.
 
 ```bash
