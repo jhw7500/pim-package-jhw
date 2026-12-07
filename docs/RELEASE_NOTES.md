@@ -24,6 +24,17 @@
   the package scripts. Behaviour is that of 1.0.0.10.
 - **Test** (host). `test/ord/version_query_test.sh` and
   `test/camera_health/systemd_recovery_contract_test.py` pass.
+- **Installation check** (one development board, starting from the 1.0.0.10 product state). The
+  package was built from the commit `d795df5` tree with `./docker/build.sh`
+  (`pim-mp-1.0.0.11.deb`, sha256 `77102eab9d4f…`). Compared with 1.0.0.10 built the same way,
+  2 of 317 files differ, `DEBIAN/control` and `opt/pim/docs/V4L2_CTRL_GUIDE.md`, and the packaged
+  guide is identical to the repository file. `dpkg -i` while the camera was running (two channels
+  at 1920×1080 15 fps, H.265) exited 0, `dpkg --audit` printed nothing, and none of the 186 paths
+  of the configuration file changed. After the installation `/opt/pim/docs/V4L2_CTRL_GUIDE.md`
+  matched the repository file and the gstApp and max9296 files were those of 1.0.0.10. Right
+  after the installation and 30 s later `cam-operate` and `ord` were inactive and gstApp was not
+  running, as when 1.0.0.10 was installed. After the reboot the running gstApp and the loaded
+  max9296 were the 1.0.0.10 builds, and the two recorded files were HEVC (Main, 1920x1080, 15/1).
 
 ### 1.0.0.10 — the fps limit lives in the max9296 driver only (issue #282)
 

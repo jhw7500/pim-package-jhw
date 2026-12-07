@@ -15,6 +15,14 @@
   FPS는 FHD 30, HD 60, 360p 120이다(1.1절)" 로 고쳤고, 패키지 사본에만 있는 절의 나머지는 그대로 두었다.
 - **바뀌지 않은 것**: 드라이버·gstApp 바이너리, 설정 파일과 기준 설정, 패키지 스크립트. 동작은 1.0.0.10 과 같다.
 - **테스트**(호스트): `test/ord/version_query_test.sh` 와 `test/camera_health/systemd_recovery_contract_test.py` 가 통과한다.
+- **설치 확인**(개발 보드 한 대, 1.0.0.10 제품 상태에서 시작): 커밋 `d795df5` 트리를 `./docker/build.sh` 로 빌드한
+  `pim-mp-1.0.0.11.deb`(sha256 `77102eab9d4f…`)를 썼다. 같은 방법으로 빌드한 1.0.0.10 과 견주면 317개 파일 가운데
+  `DEBIAN/control` 과 `opt/pim/docs/V4L2_CTRL_GUIDE.md` 둘만 다르고, 패키지 안 가이드는 저장소 파일과 같다. 카메라가
+  도는 중에(2채널 1920×1080 15fps H.265) `dpkg -i` 종료 코드 0, `dpkg --audit` 출력 없음, 설정 파일 186개 경로 가운데
+  값이 달라진 것은 0개다. 설치 뒤 `/opt/pim/docs/V4L2_CTRL_GUIDE.md` 는 저장소 파일과 같고, gstApp 과 max9296 파일은
+  1.0.0.10 그대로다. 설치 직후와 30초 뒤 모두 `cam-operate`·`ord` 는 inactive 이고 gstApp 은 없었다(1.0.0.10 을 설치할
+  때와 같다). 재부팅 뒤 돌던 gstApp 과 적재된 max9296 이 1.0.0.10 빌드였고, 닫힌 녹화 파일 두 개가 `hevc`(Main,
+  1920x1080, 15/1) 였다.
 
 ## 최신 변경사항 (2026-12-07) — 1.0.0.10 / fps 상한을 max9296 드라이버 한 곳에 둔다 (이슈 #282)
 
