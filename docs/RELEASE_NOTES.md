@@ -2,6 +2,40 @@
 
 ## Unreleased (2026-12-07)
 
+### 1.0.0.11 — the driver guide in the package describes the 1.0.0.10 fps behaviour (issue #284)
+
+- Package version is `1.0.0.11`. `dpkg --compare-versions 1.0.0.11 gt 1.0.0.10` is true.
+- The change history in `DEBIAN/control` has a `1.0.0.11` line.
+- **Why.** `build.sh` installs `docs/max9296/V4L2_CTRL_GUIDE.md` in `/opt/pim/docs/`. The file
+  was not updated in 1.0.0.9 or 1.0.0.10, and four passages disagreed with the driver that
+  1.0.0.10 ships (max9296 `2ef82e5`). The table in section 1.1 had the column "driver request
+  limit" and gave 30 for 1280×720 (the driver's mode table says 60). Section 3.3 said that an
+  fps the mode does not allow is still refused with `-EINVAL`, and section 3.6 said
+  "1920x1080, 1280x720: up to 30 FPS". Section 5.0, which exists only in the package copy, said
+  that the operating fps limit is 30 for FHD and HD and 120 for 360p.
+- **What changed.** The four passages now describe the driver. A request above the mode
+  table's maximum (30 for 1920×1080, 60 for 1280×720, 120 for 640×360) proceeds up to 120 with
+  a kernel warning (`over mode max`); 0 and 121 or more are refused with `-EINVAL`. The
+  exposure-write warning applies from 31 to 120 fps whatever the mode
+  (`max9296_exposure_policy_decision` in `max9296_360p_policy.h`). Section 5.0 now gives the
+  mode table's maximum (FHD 30, HD 60, 360p 120, see section 1.1); the rest of the passages that
+  exist only in the package copy are unchanged.
+- **Unchanged.** Driver and gstApp binaries, configuration files, the base configuration and
+  the package scripts. Behaviour is that of 1.0.0.10.
+- **Test** (host). `test/ord/version_query_test.sh` and
+  `test/camera_health/systemd_recovery_contract_test.py` pass.
+- **Installation check** (one development board, starting from the 1.0.0.10 product state). The
+  package was built from the commit `d795df5` tree with `./docker/build.sh`
+  (`pim-mp-1.0.0.11.deb`, sha256 `77102eab9d4f…`). Compared with 1.0.0.10 built the same way,
+  2 of 317 files differ, `DEBIAN/control` and `opt/pim/docs/V4L2_CTRL_GUIDE.md`, and the packaged
+  guide is identical to the repository file. `dpkg -i` while the camera was running (two channels
+  at 1920×1080 15 fps, H.265) exited 0, `dpkg --audit` printed nothing, and none of the 186 paths
+  of the configuration file changed. After the installation `/opt/pim/docs/V4L2_CTRL_GUIDE.md`
+  matched the repository file and the gstApp and max9296 files were those of 1.0.0.10. Right
+  after the installation and 30 s later `cam-operate` and `ord` were inactive and gstApp was not
+  running, as when 1.0.0.10 was installed. After the reboot the running gstApp and the loaded
+  max9296 were the 1.0.0.10 builds, and the two recorded files were HEVC (Main, 1920x1080, 15/1).
+
 ### 1.0.0.10 — the fps limit lives in the max9296 driver only (issue #282)
 
 - Package version is `1.0.0.10`. `dpkg --compare-versions 1.0.0.10 gt 1.0.0.9` is true.
