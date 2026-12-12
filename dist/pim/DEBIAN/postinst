@@ -132,6 +132,15 @@ globHasFile() {
     fi
   fi
   cp "$KO" "$DEST"
+
+  # External ISI driver (issue #287): udev loads it only for the ISI-ext names that the
+  # packaged imx8mp-evk.dtb uses, so the built-in ISI fallback dtb never loads it.
+  KO=/opt/pim/driver/imx8_isi_ext.ko
+  DEST=/lib/modules/$KERNEL_VERSION/extra/imx8_isi_ext.ko
+  if [ ! -f "$DEST" ] || ! cmp -s "$KO" "$DEST"; then
+    NEED_DEPMOD=1
+  fi
+  cp "$KO" "$DEST"
   if [ $NEED_DEPMOD -eq 1 ]; then
     depmod -a
   fi
@@ -453,6 +462,10 @@ fi
   echo "update dtb"
   mount /dev/mmcblk2p1 /root/boot
   cp /opt/pim/boot/imx8mp*.dtb /root/boot/
+  # imx8mp-evk.dtb names the external ISI driver; keep it only if that module loads here.
+  if ! bash /opt/pim/bin/isi_ext_dtb_select.sh /root/boot; then
+    logger -s -p local0.err "[$KEY][$tag:$LINENO] isi_ext_dtb_select.sh failed: check /root/boot/imx8mp-evk.dtb"
+  fi
   umount /root/boot
 
   echo "set id, passwd"

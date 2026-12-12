@@ -89,6 +89,25 @@
       "size": 620568
     },
     {
+      "path": "dist/pim/opt/pim/driver/imx8_isi_ext.ko",
+      "mode": "100644",
+      "arch": "aarch64",
+      "storage": "lfs",
+      "source": {
+        "repo": "jhw7500/imx-isi",
+        "commit": "83a6e91",
+        "build": "./make-for-imx8 (Yocto SDK 5.10-hardknott, cortexa53-crypto-poky-linux; 커널 트리 /opt/desktop/build-desktop linux-imx, kernel.release 5.10.35-lts-5.10.y+g2fce14defc04)"
+      },
+      "required_strings": [
+        "cantops,imx8mp-isi-ext",
+        "cantops,imx-isi-capture-ext",
+        "vermagic=5.10.35-lts-5.10.y+g2fce14defc04"
+      ],
+      "note": "커널 내장 ISI 캡처 드라이버(imx8-isi core·hw·cap·m2m)를 외부 모듈로 옮기고 Y/U/V 패닉 인터럽트를 켜지 않게 고친 것이다(#287, imx-isi bb47d14). FHD 에서 ISI 인터럽트가 채널당 초당 수만 번 나던 것이 이 패닉 인터럽트다. 내장 드라이버와 겹치지 않도록 플랫폼 드라이버와 compatible 이름에 -ext 를 붙였고(mxc-isi-ext·isi-capture-ext·isi-m2m-ext, cantops,*-isi-ext) 심볼은 내보내지 않는다. 그래서 ISI 를 이 이름으로 가리키는 imx8mp-evk.dtb 로 부팅했을 때만 udev 가 적재한다. postinst 가 /lib/modules/<커널>/extra/ 에 넣고 depmod 하며, 이 모듈이 올라가지 않는 장비에는 내장 ISI 판 dtb 를 깐다(isi_ext_dtb_select.sh). 깨끗한 사본에서 빌드했다 — 빌드 경로가 달라 바이트는 보드에서 잰 시험 모듈(sha256 ec5a4aaf48ec…)과 다르지만 .text·.data·.rodata·.init.text·.exit.text 섹션과 modversions CRC 135개, 별칭 목록이 같다. 모듈은 kernel.release 에 묶인다.",
+      "sha256": "bec24df8ac0fdcf13d5d8795417765a579b9f91405b3f5175138c9fc88d1c81f",
+      "size": 1944376
+    },
+    {
       "path": "dist/pim/lib/modules/5.10.35-lts-5.10.y+g2fce14defc04/updates/pim-iim42652/inv-icm42600.ko",
       "sha256": "b2f791f4fd51efc4ed02ac91db5ae431cd6764baa12b797ad38a0d33e48c43de",
       "size": 1531856,
@@ -140,18 +159,36 @@
     },
     {
       "path": "dist/pim/opt/pim/boot/imx8mp-evk.dtb",
-      "sha256": "10b46b0c6f912f52b950211c2973270d1b3984f4a992382cc5a33874b0bd6ce1",
-      "size": 63689,
+      "sha256": "57fe4256e8b1e7e7f14fd560ca6c9942776452bcea956c2365024476a130be34",
+      "size": 63757,
       "mode": "100644",
       "source": {
-        "repo": "linux-imx-pim local worktree (patch archive: jhw7500/iim42652@9132465533ca5be3253c3935af827182753d56aa)",
+        "repo": "pim-package-jhw tools/make_isi_dtbs.sh (원본: 1.0.0.11 의 이 파일, sha256 10b46b0c6f912f52b950211c2973270d1b3984f4a992382cc5a33874b0bd6ce1, linux-imx-pim local worktree dc2d778fd210fe829b5e2973cbc6bfc9b246a929 빌드)",
         "commit": "dc2d778fd210fe829b5e2973cbc6bfc9b246a929",
-        "build": "iim42652/scripts/build.sh --dtb"
+        "build": "tools/make_isi_dtbs.sh <1.0.0.11 imx8mp-evk.dtb> dist/pim/opt/pim/boot/imx8mp-evk.dtb dist/pim/opt/pim/boot/builtin-isi/imx8mp-evk.dtb"
       },
       "required_strings": [
-        "invensense,iim42652"
+        "invensense,iim42652",
+        "cantops,imx8mp-isi-ext",
+        "cantops,imx-isi-capture-ext"
       ],
-      "note": "기본 배포 DTB. I2C5 400 kHz, 올바른 IIM-42652 compatible, CSI0/CSI1 266 MHz를 포함한다. ISI interface는 기존 매핑(ISI0=<2 0 2>, ISI1=<3 0 2>)을 유지하며 IIM 모듈은 자동 적재하지 않는다."
+      "note": "기본 배포 DTB. I2C5 400 kHz, 올바른 IIM-42652 compatible, CSI0/CSI1 266 MHz 를 포함한다. ISI interface는 기존 매핑(ISI0=<2 0 2>, ISI1=<3 0 2>)을 유지하며 IIM 모듈은 자동 적재하지 않는다. 1.0.0.12(#287)부터 1.0.0.11 판에서 두 가지만 바꿨다: 두 수신부의 csis-hs-settle 13→40, ISI 두 노드와 cap_device·m2m_device 의 compatible 을 외부 모듈 imx8_isi_ext 의 이름(cantops,imx8mp-isi-ext 등)으로. dtc 로 되푼 dts 가 4채널 FHD 50 을 잰 시험 dtb(imx8mp-evk-isiext-c01-500-c01clk266.dtb)와 같다. 외부 모듈이 올라가지 않는 장비에는 postinst 가 builtin-isi/imx8mp-evk.dtb 로 이 파일을 덮는다."
+    },
+    {
+      "path": "dist/pim/opt/pim/boot/builtin-isi/imx8mp-evk.dtb",
+      "mode": "100644",
+      "source": {
+        "repo": "pim-package-jhw tools/make_isi_dtbs.sh (원본: 1.0.0.11 의 이 파일, sha256 10b46b0c6f912f52b950211c2973270d1b3984f4a992382cc5a33874b0bd6ce1, linux-imx-pim local worktree dc2d778fd210fe829b5e2973cbc6bfc9b246a929 빌드)",
+        "commit": "dc2d778fd210fe829b5e2973cbc6bfc9b246a929",
+        "build": "tools/make_isi_dtbs.sh <1.0.0.11 imx8mp-evk.dtb> dist/pim/opt/pim/boot/imx8mp-evk.dtb dist/pim/opt/pim/boot/builtin-isi/imx8mp-evk.dtb"
+      },
+      "required_strings": [
+        "invensense,iim42652",
+        "fsl,imx8mp-isi"
+      ],
+      "note": "외부 ISI 모듈(imx8_isi_ext)이 커널에 올라가지 않는 장비에 postinst 가 imx8mp-evk.dtb 대신 까는 판이다(isi_ext_dtb_select.sh). 1.0.0.11 의 imx8mp-evk.dtb 에서 두 수신부의 csis-hs-settle 만 13→40 으로 바꿨고 ISI 는 커널 내장 드라이버 이름(fsl,imx8mp-isi) 그대로다. postinst 의 /opt/pim/boot/imx8mp*.dtb 복사에 걸리지 않도록 하위 디렉터리에 둔다.",
+      "sha256": "1a752a471f94e95ae0868be1a9a44c043db2b9555642be2e50f212500e65f437",
+      "size": 63689
     },
     {
       "path": "dist/pim/opt/pim/boot/imx8mp-evk-pre-iim42652.dtb",
