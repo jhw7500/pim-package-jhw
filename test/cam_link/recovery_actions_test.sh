@@ -491,6 +491,30 @@ hard_reset_starts=$(grep -c '^start_cam$' "$PIM_CAMERA_CALL_LOG" || true)
 [ "$hard_reset_starts" -eq 1 ] \
     || fail "hard reset started gstApp $hard_reset_starts time(s), expected exactly 1"
 
+# 이슈 #287: 외부 ISI 모듈(imx8_isi_ext)용 dtb 로 부팅하면 ISI 노드의 첫 compatible 이
+# cantops,imx8mp-isi-ext 이고, ISI 장치는 -ext 이름의 드라이버에만 붙는다. 내장 드라이버
+# 디렉터리도 남아 있지만 붙지 않은 장치를 거기서 unbind 하면 커널이 거절한다.
+# 하드 리셋은 -ext 디렉터리만 써야 한다.
+isi_ext_node="$PIM_CAMERA_SYSFS_ROOT/bus/platform/devices/32e00000.isi/of_node"
+for d in mxc-isi-ext isi-capture-ext isi-m2m-ext; do mkdir -p "$PIM_CAMERA_SYSFS_ROOT/bus/platform/drivers/$d"; : > "$PIM_CAMERA_SYSFS_ROOT/bus/platform/drivers/$d/unbind"; : > "$PIM_CAMERA_SYSFS_ROOT/bus/platform/drivers/$d/bind"; done
+mkdir -p "$isi_ext_node"
+printf 'cantops,imx8mp-isi-ext\0cantops,imx8mn-isi-ext\0' > "$isi_ext_node/compatible"
+touch "$PIM_CAMERA_SYSFS_ROOT/bus/platform/drivers/isi-capture-ext/32e00000.isi:cap_device"
+touch "$PIM_CAMERA_SYSFS_ROOT/bus/platform/drivers/isi-m2m-ext/32e00000.isi:m2m_device"
+owner_active
+: > "$PIM_CAMERA_CALL_LOG"
+expect cam_execute_recovery_request "$PIM_CAMERA_RUNTIME_JSON" camera_hard_reset test hard
+ext_isi_ops=$(grep -E '^sysfs (unbind|bind) [0-9a-f]+\.isi' "$PIM_CAMERA_CALL_LOG" | sed "s#$PIM_CAMERA_SYSFS_ROOT/bus/platform/drivers/##")
+expected_ext_isi_ops=$'sysfs unbind 32e00000.isi:cap_device isi-capture-ext/unbind\nsysfs unbind 32e02000.isi:cap_device isi-capture-ext/unbind\nsysfs unbind 32e00000.isi:m2m_device isi-m2m-ext/unbind\nsysfs unbind 32e00000.isi mxc-isi-ext/unbind\nsysfs unbind 32e02000.isi mxc-isi-ext/unbind\nsysfs bind 32e00000.isi mxc-isi-ext/bind\nsysfs bind 32e02000.isi mxc-isi-ext/bind\nsysfs bind 32e02000.isi:cap_device isi-capture-ext/bind'
+[ "$ext_isi_ops" = "$expected_ext_isi_ops" ] || {
+    printf 'ext ISI ops expected:\n%s\next ISI ops actual:\n%s\n' "$expected_ext_isi_ops" "$ext_isi_ops" >&2
+    fail "hard reset did not use the -ext ISI driver directories"
+}
+rm -rf "$PIM_CAMERA_SYSFS_ROOT/bus/platform/devices/32e00000.isi" \
+    "$PIM_CAMERA_SYSFS_ROOT/bus/platform/drivers/mxc-isi-ext" \
+    "$PIM_CAMERA_SYSFS_ROOT/bus/platform/drivers/isi-capture-ext" \
+    "$PIM_CAMERA_SYSFS_ROOT/bus/platform/drivers/isi-m2m-ext"
+
 # Review regressions: cleanup must be session-scoped and never delete unrelated
 # markers; BG identity must use full-command matching; child auto-bind is skipped.
 mkdir -p "$WORK/recordings"
