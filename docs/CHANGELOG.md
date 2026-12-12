@@ -1,5 +1,30 @@
 # PIM Package Changelog
 
+## 최신 변경사항 (2026-12-12) — 1.0.0.12 / 4채널 FHD 50 구성 1단계: 링크·외부 ISI·hs-settle 40 (이슈 #287)
+
+- 전달 패키지를 `pim-mp 1.0.0.12`로 올렸다. `dpkg --compare-versions 1.0.0.12 gt 1.0.0.11`는 참이다.
+- `DEBIAN/control` 설명의 변경 이력에 `1.0.0.12` 줄을 더했다.
+- **왜 바꾸나**: 4채널 FHD 50 을 사양 안에서 받은 구성(역직렬화기 CSI 출력 1000, 수신부 266 MHz, hs-settle 40, ISI
+  패닉 인터럽트 끔)을 패키지 한 판으로 싣는다. 2단계(gstApp 의 A1 경로)는 이 판 위에 따로 얹는다.
+- **max9296 `42d41a7`**(직전 `2ef82e5`): 소스 차이는 두 가지다. #120 은 FSYNC 펄스를 절대 시각 격자에 실시간 우선순위로
+  내고(`fsync_grid`, 기본 1) 모든 모드에서 AP1302 트리거 불일치 한도를 0 으로 쓴다(`trigger_no_skip`, 기본 1). #126 은
+  `csi_rate` 매개변수다(10 이면 역직렬화기 CSI 출력을 레인당 1000 Mbps 로, 그 레지스터를 쓰는 모드 표에만 적용).
+- **펌웨어·옵션**: `/lib/firmware/v4l-ap1302-ar0234-450c.fw` 를 더하고(제품 펌웨어 파일은 그대로),
+  `/etc/modprobe.d/max9296.conf` 가 `firmware=v4l-ap1302-ar0234-450c.fw csi_rate=10` 을 준다. 부팅과 복구 재적재가 모두
+  `modprobe max9296` 이라 둘 다 적용된다.
+- **외부 ISI 모듈**: `/opt/pim/driver/imx8_isi_ext.ko`(내장 ISI 드라이버를 옮기고 Y/U/V 패닉 인터럽트를 켜지 않게 고친 것)를
+  postinst 가 `/lib/modules/<커널>/extra/` 에 넣고 필요할 때 `depmod -a` 한다. ISI 를 `-ext` 이름으로 가리키는 dtb 로
+  부팅했을 때만 적재된다. 하드 리셋은 1.0.0.11 이후 병합된 변경으로 이미 ISI 드라이버 이름을 dtb 에서 골라 쓴다.
+- **dtb**: 기본 부팅 dtb `imx8mp-evk.dtb` 만 바꿨다 — 두 수신부의 `csis-hs-settle` 13→40, ISI 와 그 자식 노드의
+  compatible 을 외부 모듈 이름으로. 변형 dtb 다섯 개는 그대로다. 두 판은 `tools/make_isi_dtbs.sh` 로 1.0.0.11 판에서 만든다.
+- **설치 때 고르기**: postinst 가 dtb 를 복사한 뒤 `/opt/pim/bin/isi_ext_dtb_select.sh` 를 부른다. 외부 모듈이 이미
+  올라와 있거나 insmod 시험이 통과하면(곧바로 rmmod) 그대로 두고, 실패하면 `/opt/pim/boot/builtin-isi/imx8mp-evk.dtb`
+  (내장 ISI 이름, hs-settle 40)로 부트 파티션의 `imx8mp-evk.dtb` 를 덮는다. 이때 max9296 옵션은 그대로 적용된다.
+- **테스트**(호스트): `test/package/isi_ext_dtb_select_test.py`(새 시험 5개), `python3 tools/verify_binaries.py --strict`,
+  `test/tools/run_all.sh`, `test/test_iim42652_package.sh`, `test/ord/version_query_test.sh`,
+  `test/camera_health/systemd_recovery_contract_test.py`.
+- **아직 재지 않은 것**: 보드 설치·부팅, 모드별 동작, 내장 ISI 판 대체 경로. 설치 확인 뒤 이 항목에 덧붙인다.
+
 ## 최신 변경사항 (2026-12-07) — 1.0.0.11 / 패키지에 싣는 드라이버 가이드를 1.0.0.10 동작에 맞춘다 (이슈 #284)
 
 - 전달 패키지를 `pim-mp 1.0.0.11`로 올렸다. `dpkg --compare-versions 1.0.0.11 gt 1.0.0.10`는 참이다.
