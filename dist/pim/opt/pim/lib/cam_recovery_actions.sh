@@ -730,9 +730,13 @@ cam_sysfs_write() {
 }
 
 cam_action_camera_hard_reset() {
-    local runtime=$1 root=$PIM_CAMERA_SYSFS_ROOT csi isi cap m2m d rc
-    csi="$root/bus/platform/drivers/mxc-mipi-csi2-sam"; isi="$root/bus/platform/drivers/mxc-isi"
-    cap="$root/bus/platform/drivers/isi-capture"; m2m="$root/bus/platform/drivers/isi-m2m"
+    local runtime=$1 root=$PIM_CAMERA_SYSFS_ROOT csi isi cap m2m d rc ext=
+    # 외부 ISI 모듈(imx8_isi_ext)용 dtb 로 부팅했으면 ISI 노드의 첫 compatible 이 cantops,imx8mp-isi-ext 이고
+    # 장치는 -ext 이름의 드라이버에만 붙는다(이슈 #287). 읽지 못하면 내장 드라이버 이름을 쓴다.
+    { IFS= read -r -d '' ext < "$root/bus/platform/devices/32e00000.isi/of_node/compatible"; } 2>/dev/null || :
+    case "$ext" in cantops,imx8mp-isi-ext) ext=-ext ;; *) ext= ;; esac
+    csi="$root/bus/platform/drivers/mxc-mipi-csi2-sam"; isi="$root/bus/platform/drivers/mxc-isi$ext"
+    cap="$root/bus/platform/drivers/isi-capture$ext"; m2m="$root/bus/platform/drivers/isi-m2m$ext"
     cam_consumers_prequiesced || cam_quiesce_consumers "$runtime" || { _cra_fail quiesce_consumers $?; return $?; }
     cam_unload_module "$runtime" imx8-media-dev || { _cra_fail unload_imx8_media_dev $?; return $?; }
     sleep 1 || return $?
