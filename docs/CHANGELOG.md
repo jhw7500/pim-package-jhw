@@ -22,6 +22,10 @@
 - **설치 때 고르기**: postinst 가 dtb 를 복사한 뒤 `/opt/pim/bin/isi_ext_dtb_select.sh` 를 부른다. 외부 모듈이 이미
   올라와 있거나 insmod 시험이 통과하면(곧바로 rmmod) 그대로 두고, 실패하면 `/opt/pim/boot/builtin-isi/imx8mp-evk.dtb`
   (내장 ISI 이름, hs-settle 40)로 부트 파티션의 `imx8mp-evk.dtb` 를 덮는다. 이때 max9296 옵션은 그대로 적용된다.
+- **다른 dtb 로 부팅하는 보드**: postinst 는 U-Boot 가 읽는 dtb 이름을 바꾸지 않는다. U-Boot 가 다른 파일(예:
+  `imx8mp-evk-test.dtb`, 또는 hs-settle 13 그대로인 변형 dtb 다섯 개)을 읽는 보드는 이 패키지의 hs-settle 40 을 받지
+  못하고, 위 max9296 옵션은 그대로 걸린다. CSI 출력 1000 과 hs-settle 13 조합은 재지 않았다. 그런 보드는 활성 파일을
+  백업하고 패키지의 `imx8mp-evk.dtb` 를 그 이름으로 복사한 뒤 재부팅한다(아래 설치 확인에서 한 방법).
 - **테스트**(호스트): `test/package/isi_ext_dtb_select_test.py`(새 시험 5개), `python3 tools/verify_binaries.py --strict`,
   `test/tools/run_all.sh`, `test/test_iim42652_package.sh`, `test/ord/version_query_test.sh`,
   `test/camera_health/systemd_recovery_contract_test.py`.

@@ -34,6 +34,12 @@
   `insmod` succeeds (followed by `rmmod`), the dtb stays. Otherwise
   `/opt/pim/boot/builtin-isi/imx8mp-evk.dtb` (built-in ISI names, hs-settle 40) replaces
   `imx8mp-evk.dtb` on the boot partition. The max9296 options apply either way.
+- **Boards that boot another dtb.** postinst does not change which dtb U-Boot reads. A board whose
+  U-Boot reads another file (for example `imx8mp-evk-test.dtb`, or one of the five variant dtbs,
+  which keep hs-settle 13) does not get hs-settle 40 from this package, while the max9296 options
+  above still apply. The CSI output of 1000 with hs-settle 13 was not measured. On such a board,
+  keep a backup of the active file, copy the package's `imx8mp-evk.dtb` to that name and reboot,
+  as was done for the installation check below.
 - **Test** (host). `test/package/isi_ext_dtb_select_test.py` (5 new tests),
   `python3 tools/verify_binaries.py --strict`, `test/tools/run_all.sh`,
   `test/test_iim42652_package.sh`, `test/ord/version_query_test.sh` and
