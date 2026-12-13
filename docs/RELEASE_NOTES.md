@@ -23,6 +23,37 @@
   start (from the base defaults, the file is not changed) and from `update_edgeconf.sh` on install;
   an explicit `false` is kept. gstApp itself also defaults to `true`, so behaviour is the same with
   or without the key.
+- **Installation check** (the same development board as 1.0.0.12. 1.0.0.13 changes no file under
+  `opt/pim/boot`, and the board kept running the stage-1 device tree: its ISI compatible read
+  `cantops,imx8mp-isi-ext`).
+  - `pim-mp-1.0.0.13.deb` (built from the tree of commit `734870e` with `./docker/build.sh`,
+    sha256 `fae841b99ff3…`) was installed over 1.0.0.12: `dpkg -i` exited 0 and `dpkg --audit`
+    printed nothing. The installed gstApp is `ef7c5bd4cbed…` and the max9296 module did not
+    change. The device edgeconf went from 186 to 187 paths, and the only difference was the added
+    `VHL_CAM.g2d_copy` (`true`). After a reboot the board's own configuration (ch1 and ch3 at
+    1920×1080 15 fps, H.265) recorded both channels with `g2d_copy: true` in the running config.
+    gstApp crops a pair only when both of its cameras are on, so this configuration does not use
+    the copy path and logged no `g2d_copy ON` line. CPU (4 cores = 100%, two 60 s windows): board
+    9.9–10.1%, gstApp 1.2%.
+  - 4-channel 1920×1080 at 30 and 50 fps (the package gstApp, H.265 2048 kbps, auto exposure, 240 s
+    app trace, CPU clock fixed at 1.6 GHz, one run each). Both pairs logged `g2d_copy ON` and all
+    four crop checks passed. The test edgeconf has no `g2d_copy` key, and the running config had
+    `true` filled from the base.
+    - 30 fps: 29.99 and 30.00 received fps per port, 0 skipped, encoder 120.1/s, G2D 180.3/s, CPU
+      board 16.8–17.2% and gstApp 5.7–5.8%. Frames filled by duplication in the recording stage
+      were 0.67–0.69% per channel (48–50 of 7200), and the rate stage dropped 48–49 frames per
+      channel. The same app code (gstApp `a11f4c3`, run on 1.0.0.12) filled 0.06% with one dropped
+      frame per channel. A control build of the product app code (the RGBx path) at the same
+      settings filled 0.78–0.82% on 1.0.0.11 and 0.08–0.11% on 1.0.0.12, so the 30 fps fill varies
+      between runs. The cause of this run's fill was not isolated.
+    - 50 fps: 49.81 and 49.74 received fps per port, skipped 0.25% and 0.29%, encoder 200.2/s, G2D
+      300.6/s, CPU board 28.8–29.2% and gstApp 12.8–12.9%, fill 0.39–0.53% per channel (47–63 of
+      12000). The first build of this change (gstApp `095ade9`, before the colorimetry tag) filled
+      0.18–0.23% on 1.0.0.12. Stage 1 with the A1 test app received 48.55–49.84 fps with fill
+      0.32–2.94% and board CPU 28.0–37.7%. The driver logged 11 `over mode max` notices (50 fps on
+      a mode whose maximum is 30), the same count as the `095ade9` run.
+  - After the measurements the installed edgeconf was restored byte for byte, and the board's own
+    configuration recorded both channels again with the 1.0.0.13 gstApp.
 
 ## Unreleased (2026-12-12)
 
