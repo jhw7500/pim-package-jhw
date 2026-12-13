@@ -1,5 +1,87 @@
 # PIM Package Release Notes
 
+## Unreleased (2026-12-12)
+
+### 1.0.0.12 — 4-channel FHD 50 configuration, stage 1: link, external ISI, hs-settle 40 (issue #287)
+
+- Package version is `1.0.0.12`. `dpkg --compare-versions 1.0.0.12 gt 1.0.0.11` is true.
+- The change history in `DEBIAN/control` has a `1.0.0.12` line.
+- **Why.** This release packages the configuration that carried 4-channel FHD 50 within spec
+  (deserializer CSI output 1000, receivers at 266 MHz, hs-settle 40, ISI panic interrupts off).
+  Stage 2 (the A1 path in gstApp) is added on top of it separately.
+- **max9296 `33fe190`** (was `2ef82e5`). Three source changes. #120 drives the FSYNC pulses on an
+  absolute time grid at real-time priority (`fsync_grid`, default 1) and writes the AP1302
+  trigger mismatch limits as 0 in every mode (`trigger_no_skip`, default 1). #126 adds the
+  `csi_rate` parameter (10 sets the deserializer CSI output to 1000 Mbps per lane and writes
+  `0x0331` as `0xA0`). #128 also writes `0x0331=0xA0` after the `0x0320` row for single-channel
+  tables that have no `0x0331` row, so a two-channel setup with one camera per deserializer
+  (ch1 and ch3) also receives frames with hs-settle 40.
+- **Firmware and options.** `/lib/firmware/v4l-ap1302-ar0234-450c.fw` is added (the product
+  firmware file is unchanged) and `/etc/modprobe.d/max9296.conf` sets
+  `firmware=v4l-ap1302-ar0234-450c.fw csi_rate=10`. Boot and every recovery reload use
+  `modprobe max9296`, so both pick it up.
+- **External ISI module.** `/opt/pim/driver/imx8_isi_ext.ko` (the built-in ISI driver moved out
+  of the kernel, with the Y/U/V panic interrupts left off) is installed by postinst in
+  `/lib/modules/<kernel>/extra/`, with `depmod -a` when needed. It loads only when the booted dtb
+  names the ISI with the `-ext` names. The hard reset already picks the ISI driver names from the
+  dtb (a change merged after 1.0.0.11).
+- **dtb.** Only the default boot dtb `imx8mp-evk.dtb` changes: `csis-hs-settle` 13→40 on both
+  receivers, and the ISI and its child nodes use the external module's compatible names. The
+  five variant dtbs are unchanged. Both new dtbs are made from the 1.0.0.11 file by
+  `tools/make_isi_dtbs.sh`.
+- **Selection at install.** After copying the dtbs, postinst runs
+  `/opt/pim/bin/isi_ext_dtb_select.sh`. If the external module is already loaded, or a test
+  `insmod` succeeds (followed by `rmmod`), the dtb stays. Otherwise
+  `/opt/pim/boot/builtin-isi/imx8mp-evk.dtb` (built-in ISI names, hs-settle 40) replaces
+  `imx8mp-evk.dtb` on the boot partition. The max9296 options apply either way.
+- **Boards that boot another dtb.** postinst does not change which dtb U-Boot reads. A board whose
+  U-Boot reads another file (for example `imx8mp-evk-test.dtb`, or one of the five variant dtbs,
+  which keep hs-settle 13) does not get hs-settle 40 from this package, while the max9296 options
+  above still apply. The CSI output of 1000 with hs-settle 13 was not measured. On such a board,
+  keep a backup of the active file, copy the package's `imx8mp-evk.dtb` to that name and reboot,
+  as was done for the installation check below.
+- **Test** (host). `test/package/isi_ext_dtb_select_test.py` (5 new tests),
+  `python3 tools/verify_binaries.py --strict`, `test/tools/run_all.sh`,
+  `test/test_iim42652_package.sh`, `test/ord/version_query_test.sh` and
+  `test/camera_health/systemd_recovery_contract_test.py`.
+- **Installation check** (one development board. Its U-Boot reads `imx8mp-evk-test.dtb`, so
+  after installation the package's `imx8mp-evk.dtb` was copied to that name before booting).
+  - From 1.0.0.11 to the first build (max9296 `42d41a7`): `dpkg -i` exited 0, `dpkg --audit`
+    printed nothing and the external ISI load test passed. The module went to
+    `/lib/modules/<kernel>/extra/`, and the option file and the 450c firmware were installed. After a reboot both ISIs were bound to `mxc-isi-ext`, both receivers had
+    hs-settle 40 and the 450c firmware was loaded. In the board's own configuration (ch1 and ch3
+    at 1920×1080 15 fps, one camera per deserializer) the ISI interrupt count stayed at 0. This
+    is the defect #128 fixes.
+  - The rebuild with `33fe190` (`pim-mp-1.0.0.12.deb` built from the tree of commit `6e5acac`
+    with `./docker/build.sh`, sha256 `ef2ba53694dd…`; of 322 files only
+    `opt/pim/driver/max9296.ko` differs from the first build) was installed over the first
+    build: exit code 0, no `dpkg --audit` output, load test passed. After a reboot the board's
+    own configuration received 15 fps per ISI port.
+  - Six product modes (4 channels, a control build of the product app code, H.265 2048 kbps,
+    auto exposure, 240 s app trace): all came up. Received fps: 1280×720 30 fps 30.00,
+    1920×1080 15 fps 15.00, 1920×1080 30 fps 29.97–29.98, 1280×720 60 fps 59.93–59.94,
+    640×360 60 fps 60.00, 640×360 120 fps 119.60–119.63. CPU (4 cores = 100%, two 62 s
+    windows): board 14.2–29.1%, gstApp 3.5–16.4%, the same level as the same executable on
+    1.0.0.11. The only kernel warnings were two `over mode max 60` lines at 640×360 120 fps.
+  - Twelve app starts each in the board's own configuration and in 4-channel 1920×1080 30 fps:
+    every start read back `0x0320=0x2a` and `0x0331=0xa0` on both deserializers, with 0 receive
+    errors and 0 recording file check failures. In 4 channels each ISI port ran at
+    29.8–30.1 fps.
+  - 4-channel 1920×1080 50 fps (the stage-2 A1 test app, H.265 2048 kbps, auto exposure, 240 s
+    app trace, six runs): all came up on the first attempt with 0 receive errors, 48.55–49.84
+    received fps per port, CPU board 28.0–37.7% and gstApp 12.1–12.6%. Frames filled by
+    duplication in the recording stage were 0.32–2.94% per channel; two runs (2.57% and 2.94%)
+    were above the six runs measured with the same configuration before packaging
+    (0.25–1.48%). The cause was not isolated. The dtb decompiles to the same source as the test
+    dtb used then, and the ISI module has the same code sections. Stage 2 measures it again.
+  - Built-in ISI fallback: running `isi_ext_dtb_select.sh` in a scratch directory on the board
+    with a truncated module made `insmod` fail and replaced the copy's `imx8mp-evk.dtb` with
+    `builtin-isi/imx8mp-evk.dtb`; on the real path, with the module loaded, the dtb stayed.
+    Booted with the built-in ISI dtb, the ISIs were bound to the built-in `mxc-isi` (the external
+    module did not load), both receivers had hs-settle 40 and the max9296 options applied. The
+    board's own configuration received 15 fps per ISI port with 0 receive errors and 0 recording
+    file check failures. Booting back to the package dtb gave the same.
+
 ## Unreleased (2026-12-07)
 
 ### 1.0.0.11 — the driver guide in the package describes the 1.0.0.10 fps behaviour (issue #284)

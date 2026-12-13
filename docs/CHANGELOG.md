@@ -1,5 +1,61 @@
 # PIM Package Changelog
 
+## 최신 변경사항 (2026-12-12) — 1.0.0.12 / 4채널 FHD 50 구성 1단계: 링크·외부 ISI·hs-settle 40 (이슈 #287)
+
+- 전달 패키지를 `pim-mp 1.0.0.12`로 올렸다. `dpkg --compare-versions 1.0.0.12 gt 1.0.0.11`는 참이다.
+- `DEBIAN/control` 설명의 변경 이력에 `1.0.0.12` 줄을 더했다.
+- **왜 바꾸나**: 4채널 FHD 50 을 사양 안에서 받은 구성(역직렬화기 CSI 출력 1000, 수신부 266 MHz, hs-settle 40, ISI
+  패닉 인터럽트 끔)을 패키지 한 판으로 싣는다. 2단계(gstApp 의 A1 경로)는 이 판 위에 따로 얹는다.
+- **max9296 `33fe190`**(직전 `2ef82e5`): 소스 차이는 세 가지다. #120 은 FSYNC 펄스를 절대 시각 격자에 실시간 우선순위로
+  내고(`fsync_grid`, 기본 1) 모든 모드에서 AP1302 트리거 불일치 한도를 0 으로 쓴다(`trigger_no_skip`, 기본 1). #126 은
+  `csi_rate` 매개변수다(10 이면 역직렬화기 CSI 출력을 레인당 1000 Mbps 로 내고 `0x0331` 을 `0xA0` 으로 쓴다). #128 은
+  `0x0331` 행이 없는 단일 채널 표에도 `0x0320` 행 뒤에 `0x0331=0xA0` 을 더 써서, 역직렬화기마다 카메라 하나인 2채널
+  구성(ch1·ch3)도 hs-settle 40 에서 프레임을 받게 한다.
+- **펌웨어·옵션**: `/lib/firmware/v4l-ap1302-ar0234-450c.fw` 를 더하고(제품 펌웨어 파일은 그대로),
+  `/etc/modprobe.d/max9296.conf` 가 `firmware=v4l-ap1302-ar0234-450c.fw csi_rate=10` 을 준다. 부팅과 복구 재적재가 모두
+  `modprobe max9296` 이라 둘 다 적용된다.
+- **외부 ISI 모듈**: `/opt/pim/driver/imx8_isi_ext.ko`(내장 ISI 드라이버를 옮기고 Y/U/V 패닉 인터럽트를 켜지 않게 고친 것)를
+  postinst 가 `/lib/modules/<커널>/extra/` 에 넣고 필요할 때 `depmod -a` 한다. ISI 를 `-ext` 이름으로 가리키는 dtb 로
+  부팅했을 때만 적재된다. 하드 리셋은 1.0.0.11 이후 병합된 변경으로 이미 ISI 드라이버 이름을 dtb 에서 골라 쓴다.
+- **dtb**: 기본 부팅 dtb `imx8mp-evk.dtb` 만 바꿨다 — 두 수신부의 `csis-hs-settle` 13→40, ISI 와 그 자식 노드의
+  compatible 을 외부 모듈 이름으로. 변형 dtb 다섯 개는 그대로다. 두 판은 `tools/make_isi_dtbs.sh` 로 1.0.0.11 판에서 만든다.
+- **설치 때 고르기**: postinst 가 dtb 를 복사한 뒤 `/opt/pim/bin/isi_ext_dtb_select.sh` 를 부른다. 외부 모듈이 이미
+  올라와 있거나 insmod 시험이 통과하면(곧바로 rmmod) 그대로 두고, 실패하면 `/opt/pim/boot/builtin-isi/imx8mp-evk.dtb`
+  (내장 ISI 이름, hs-settle 40)로 부트 파티션의 `imx8mp-evk.dtb` 를 덮는다. 이때 max9296 옵션은 그대로 적용된다.
+- **다른 dtb 로 부팅하는 보드**: postinst 는 U-Boot 가 읽는 dtb 이름을 바꾸지 않는다. U-Boot 가 다른 파일(예:
+  `imx8mp-evk-test.dtb`, 또는 hs-settle 13 그대로인 변형 dtb 다섯 개)을 읽는 보드는 이 패키지의 hs-settle 40 을 받지
+  못하고, 위 max9296 옵션은 그대로 걸린다. CSI 출력 1000 과 hs-settle 13 조합은 재지 않았다. 그런 보드는 활성 파일을
+  백업하고 패키지의 `imx8mp-evk.dtb` 를 그 이름으로 복사한 뒤 재부팅한다(아래 설치 확인에서 한 방법).
+- **테스트**(호스트): `test/package/isi_ext_dtb_select_test.py`(새 시험 5개), `python3 tools/verify_binaries.py --strict`,
+  `test/tools/run_all.sh`, `test/test_iim42652_package.sh`, `test/ord/version_query_test.sh`,
+  `test/camera_health/systemd_recovery_contract_test.py`.
+- **설치 확인**(개발 보드 한 대. 이 보드는 U-Boot 가 `imx8mp-evk-test.dtb` 를 읽으므로 설치 뒤 그 자리에 패키지의
+  `imx8mp-evk.dtb` 를 복사해 부팅했다):
+  - 1.0.0.11 에서 첫 빌드(max9296 `42d41a7`)로 올렸다. `dpkg -i` 종료 코드 0, `dpkg --audit` 출력
+    없음, 외부 ISI 적재 시험 통과. 모듈은 `/lib/modules/<커널>/extra/` 에 들어가고 옵션 파일과 450c 펌웨어가 깔렸다.
+    재부팅 뒤 ISI 두 개가 `mxc-isi-ext` 에 묶였고 두 수신부 hs-settle 40, 450c 펌웨어가 적재됐다. 그러나 보드의 원래
+    설정(ch1·ch3 2채널 1920×1080 15fps, 역직렬화기마다 카메라 하나)에서 ISI 인터럽트가 0 이었다. #128 이 고친 결함이다.
+  - `33fe190` 으로 다시 빌드한 판(커밋 `6e5acac` 트리를 `./docker/build.sh` 로 빌드한 `pim-mp-1.0.0.12.deb`, sha256
+    `ef2ba53694dd…`. 첫 빌드와 322개 파일 가운데 `opt/pim/driver/max9296.ko` 하나만 다르다)을 첫 빌드 위에 설치했다.
+    종료 코드 0, `dpkg --audit` 출력 없음, 적재 시험 통과. 재부팅 뒤 원래 설정에서 ISI 가 포트마다 15fps 를 받았다.
+  - 제품 모드 6개(4채널, 제품 앱 코드를 그대로 빌드한 대조 실행 파일, H.265 2048 kbps, 자동 노출, 앱 추적 240초): 모두
+    올라왔다. 받은 fps 는 1280×720 30fps 30.00, 1920×1080 15fps 15.00, 1920×1080 30fps 29.97~29.98, 1280×720 60fps
+    59.93~59.94, 640×360 60fps 60.00, 640×360 120fps 119.60~119.63 이다. CPU(4코어 = 100%, 62초씩 두 번)는 보드
+    14.2~29.1%, gstApp 3.5~16.4% 로 1.0.0.11 에서 같은 실행 파일로 잰 값과 같은 수준이다. 커널 경고는 640×360 120fps 의
+    `over mode max 60` 2줄뿐이다.
+  - 앱 시작 12번씩: 원래 설정과 4채널 1920×1080 30fps 에서 각각 12번 모두 두 역직렬화기의 `0x0320=0x2a`·`0x0331=0xa0`
+    을 되읽었고, 수신 오류 0, 녹화 파일 검사 실패 0 이었다. 4채널은 매번 ISI 포트당 29.8~30.1fps 였다.
+  - 4채널 1920×1080 50fps(2단계의 A1 시험 앱, H.265 2048 kbps, 자동 노출, 앱 추적 240초, 여섯 번): 모두 첫 시도에
+    올라왔고 수신 오류 0, 포트별 받은 fps 48.55~49.84, CPU 보드 28.0~37.7%·gstApp 12.1~12.6% 다. 녹화 단계에서 복제로
+    채운 프레임은 채널별 0.32~2.94% 로, 패키지에 넣기 전 같은 구성으로 잰 여섯 번(0.25~1.48%)보다 두 번(2.57%·2.94%)이
+    높았다. 원인은 가르지 않았다. dtb 는 그때 쓴 시험 dtb 와 디컴파일 결과가 같고, ISI 모듈은 코드 섹션이 같다. 2단계에서
+    다시 잰다.
+  - 내장 ISI 판 대체 경로: 보드의 임시 폴더에서 잘린 모듈로 `isi_ext_dtb_select.sh` 를 돌리면 `insmod` 가 실패하고 사본의
+    `imx8mp-evk.dtb` 가 `builtin-isi/imx8mp-evk.dtb` 로 바뀌었다. 모듈이 올라와 있는 실제 경로에서는 그대로 두었다. 내장
+    ISI 판으로 부팅하면 ISI 가 내장 `mxc-isi` 에 묶이고(외부 모듈은 올라오지 않음) 두 수신부 hs-settle 40, max9296 옵션도
+    그대로였다. 원래 설정에서 ISI 포트마다 15fps, 수신 오류 0, 녹화 파일 검사 실패 0 이었다. 패키지 dtb 로 되돌려
+    부팅해도 같았다.
+
 ## 최신 변경사항 (2026-12-07) — 1.0.0.11 / 패키지에 싣는 드라이버 가이드를 1.0.0.10 동작에 맞춘다 (이슈 #284)
 
 - 전달 패키지를 `pim-mp 1.0.0.11`로 올렸다. `dpkg --compare-versions 1.0.0.11 gt 1.0.0.10`는 참이다.

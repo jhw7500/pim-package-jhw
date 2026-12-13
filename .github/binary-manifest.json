@@ -30,18 +30,18 @@
     },
     {
       "path": "dist/pim/opt/pim/driver/max9296.ko",
-      "sha256": "12f4a5fe0d812b85b925b7eaf8a87c53c25004eb04fbed3f130ed4bb5cdc646c",
-      "size": 1139680,
+      "sha256": "560dd38299a58ace1c5ded11d0d81a22bfb492161b25003d338206684cab3a26",
+      "size": 1182128,
       "mode": "100644",
       "arch": "aarch64",
       "storage": "lfs",
       "module_version": "2.12",
       "source": {
         "repo": "jhw7500/max9296",
-        "commit": "2ef82e5",
-        "build": "./make-for-imx8 clean && ./make-for-imx8 -j4 (Yocto SDK 5.10-hardknott, cortexa53-crypto-poky-linux)"
+        "commit": "33fe190",
+        "build": "./make-for-imx8 (깨끗한 git clone 을 33fe190 으로 detach, Yocto SDK 5.10-hardknott, cortexa53-crypto-poky-linux)"
       },
-      "note": "MAX9296 2ef82e5 build다(SW_VERSION 은 2.12 그대로라 module_version 도 2.12, srcversion 49C44824EB06EE9938DB792). 직전 배포본(172a76a)과의 드라이버 소스 차이는 jhw7500/max9296#123(이슈 #122)뿐이다 — 172a76a...2ef82e5 에서 바뀐 코드 파일은 max9296.c·max9296_360p_policy.h 와 그 시험이고 나머지는 문서·CI 다. #122: 모드 표 max_fps 를 넘는 fps 를 거부하지 않고 rate-limited 커널 경고 'over mode max' 를 남긴 뒤 진행한다. 0 과 121 이상(MAX9296_FPS_HARD_MAX 120, AR0234 정격)은 prepare·s_frame_interval·set_fmt 에서 -EINVAL 이다. 640x360 의 0x2020 창은 31~120, 프레임 간격 열거는 모든 모드에서 1~120 이다. 모드 상한을 넘긴 구성은 실제 fps 가 요청보다 낮을 수 있다(.4 에서 4채널 FHD 31 요청 → 수신 약 30.4 fps). 깨끗한 소스를 직전 배포본과 같은 경로(~/ai/opencode/projects/max9296)에서 빌드했다 — 공용 checkout 은 건드리지 않고 사본을 사용자 네임스페이스 안에서 그 경로에 bind mount 했다. 같은 방법으로 172a76a 를 빌드하면 직전 배포본(ed0f2e54bb6b…)과 바이트가 같았다. AP1302 기동 확인 등 기존 기능 설명은 172a76a 배포 노트(커밋 45c0ecb)를 따른다.",
+      "note": "MAX9296 33fe190 빌드다(SW_VERSION 은 2.12 그대로라 module_version 도 2.12, srcversion BBAD9A7B96B91881E80785C). 직전 배포본(2ef82e5)과의 드라이버 소스 차이는 jhw7500/max9296 PR #125(이슈 #120), PR #127(이슈 #126), PR #129(이슈 #128)이다 — 2ef82e5...33fe190 에서 바뀐 코드 파일은 max9296.c·max9296_fsync_grid.h·max9296_csi_rate.h 와 그 시험이다. #120: FSYNC 펄스를 절대 시각 격자에 실시간 우선순위로 내고(fsync_grid, 기본 1) 모든 모드에서 AP1302 트리거 불일치 한도 0x6112/0x6116 을 0 으로 쓴다(trigger_no_skip, 기본 1). 읽기 전용 계수 fsync_pulses·fsync_late·fsync_lat_hist 와 fsync_spin_us 가 더해졌다. #126: csi_rate — 0(기본)은 모드 표 그대로, 10 은 역직렬화기 CSI 출력을 레인당 1000 Mbps 로 내고 0x0331 을 0xA0 으로 쓴다. #128: 0x0331 행이 없는 단일 채널 표에도 0x0320 행 뒤에 0x0331=0xA0 을 더 쓴다(기준 보드 .4 2채널 FHD15·4채널 FHD30 시작 각 6/6, 수신 오류 증가 없음). 이 패키지는 dist/pim/etc/modprobe.d/max9296.conf 로 csi_rate=10 과 펌웨어 v4l-ap1302-ar0234-450c.fw 를 준다. 빌드 경고 15건, 오류 0건. 모드 표 fps 처리(#122) 등 기존 기능 설명은 2ef82e5 배포 노트(커밋 b79245e)를 따른다.",
       "required_strings": [
         "dev_attr_prepare",
         "max9296_prepare_adopt_power_locked",
@@ -50,7 +50,9 @@
         "exposure write outside qualified range",
         "AP1302 boot check failed",
         "isp_boot",
-        "over mode max"
+        "over mode max",
+        "parm=csi_rate:",
+        "parm=fsync_grid:"
       ]
     },
     {
@@ -85,6 +87,25 @@
       "note": "VC8000E 인코더 드라이버의 수정 외부 모듈이다(#191 코어 예약 누수, #194). 원본은 linux-imx drivers/mxc/hantro_vc8000e 이고, 예약 소유를 열린 파일로 대조하게 고쳤다(imx-hantro 9af5230). 또 인코딩 완료 대기의 200ms timeout 경로에서 core_suspend_sem 을 풀도록 upstream nxp-imx/linux-imx 9b03ccbcb27e(LF-7711-7)를 그대로 적용했다(imx-hantro 6b26f73, imx-hantro#1). 원본은 인터럽트를 한 번 놓치면 다음 인코딩 시작이 무기한 기다린다. 커널에 같은 드라이버가 내장돼 있어 pim-vpu-driver.service(vpu_driver_swap.sh)가 부팅 때 장치를 이 모듈로 옮긴다. /lib/modules 에는 넣지 않는다 — compatible 이 같아 udev 가 자동 적재하면 수동 전환과 겹친다. required_strings 의 owner_filp 는 디버그 정보에 남은 수정 필드 이름으로, 원본 빌드에는 없다(strip 하면 사라지므로 strip 하지 않는다). 모듈은 kernel.release 에 묶인다.",
       "sha256": "3f574d23b3a75b30e9108910bd5a6e2890fd7fc4bcfe3410ad1b5d3022ef5c37",
       "size": 620568
+    },
+    {
+      "path": "dist/pim/opt/pim/driver/imx8_isi_ext.ko",
+      "mode": "100644",
+      "arch": "aarch64",
+      "storage": "lfs",
+      "source": {
+        "repo": "jhw7500/imx-isi",
+        "commit": "83a6e91",
+        "build": "./make-for-imx8 (Yocto SDK 5.10-hardknott, cortexa53-crypto-poky-linux; 커널 트리 /opt/desktop/build-desktop linux-imx, kernel.release 5.10.35-lts-5.10.y+g2fce14defc04)"
+      },
+      "required_strings": [
+        "cantops,imx8mp-isi-ext",
+        "cantops,imx-isi-capture-ext",
+        "vermagic=5.10.35-lts-5.10.y+g2fce14defc04"
+      ],
+      "note": "커널 내장 ISI 캡처 드라이버(imx8-isi core·hw·cap·m2m)를 외부 모듈로 옮기고 Y/U/V 패닉 인터럽트를 켜지 않게 고친 것이다(#287, imx-isi bb47d14). FHD 에서 ISI 인터럽트가 채널당 초당 수만 번 나던 것이 이 패닉 인터럽트다. 내장 드라이버와 겹치지 않도록 플랫폼 드라이버와 compatible 이름에 -ext 를 붙였고(mxc-isi-ext·isi-capture-ext·isi-m2m-ext, cantops,*-isi-ext) 심볼은 내보내지 않는다. 그래서 ISI 를 이 이름으로 가리키는 imx8mp-evk.dtb 로 부팅했을 때만 udev 가 적재한다. postinst 가 /lib/modules/<커널>/extra/ 에 넣고 depmod 하며, 이 모듈이 올라가지 않는 장비에는 내장 ISI 판 dtb 를 깐다(isi_ext_dtb_select.sh). 깨끗한 사본에서 빌드했다 — 빌드 경로가 달라 바이트는 보드에서 잰 시험 모듈(sha256 ec5a4aaf48ec…)과 다르지만 .text·.data·.rodata·.init.text·.exit.text 섹션과 modversions CRC 135개, 별칭 목록이 같다. 모듈은 kernel.release 에 묶인다.",
+      "sha256": "bec24df8ac0fdcf13d5d8795417765a579b9f91405b3f5175138c9fc88d1c81f",
+      "size": 1944376
     },
     {
       "path": "dist/pim/lib/modules/5.10.35-lts-5.10.y+g2fce14defc04/updates/pim-iim42652/inv-icm42600.ko",
@@ -138,18 +159,36 @@
     },
     {
       "path": "dist/pim/opt/pim/boot/imx8mp-evk.dtb",
-      "sha256": "10b46b0c6f912f52b950211c2973270d1b3984f4a992382cc5a33874b0bd6ce1",
-      "size": 63689,
+      "sha256": "57fe4256e8b1e7e7f14fd560ca6c9942776452bcea956c2365024476a130be34",
+      "size": 63757,
       "mode": "100644",
       "source": {
-        "repo": "linux-imx-pim local worktree (patch archive: jhw7500/iim42652@9132465533ca5be3253c3935af827182753d56aa)",
+        "repo": "pim-package-jhw tools/make_isi_dtbs.sh (원본: 1.0.0.11 의 이 파일, sha256 10b46b0c6f912f52b950211c2973270d1b3984f4a992382cc5a33874b0bd6ce1, linux-imx-pim local worktree dc2d778fd210fe829b5e2973cbc6bfc9b246a929 빌드)",
         "commit": "dc2d778fd210fe829b5e2973cbc6bfc9b246a929",
-        "build": "iim42652/scripts/build.sh --dtb"
+        "build": "tools/make_isi_dtbs.sh <1.0.0.11 imx8mp-evk.dtb> dist/pim/opt/pim/boot/imx8mp-evk.dtb dist/pim/opt/pim/boot/builtin-isi/imx8mp-evk.dtb"
       },
       "required_strings": [
-        "invensense,iim42652"
+        "invensense,iim42652",
+        "cantops,imx8mp-isi-ext",
+        "cantops,imx-isi-capture-ext"
       ],
-      "note": "기본 배포 DTB. I2C5 400 kHz, 올바른 IIM-42652 compatible, CSI0/CSI1 266 MHz를 포함한다. ISI interface는 기존 매핑(ISI0=<2 0 2>, ISI1=<3 0 2>)을 유지하며 IIM 모듈은 자동 적재하지 않는다."
+      "note": "기본 배포 DTB. I2C5 400 kHz, 올바른 IIM-42652 compatible, CSI0/CSI1 266 MHz 를 포함한다. ISI interface는 기존 매핑(ISI0=<2 0 2>, ISI1=<3 0 2>)을 유지하며 IIM 모듈은 자동 적재하지 않는다. 1.0.0.12(#287)부터 1.0.0.11 판에서 두 가지만 바꿨다: 두 수신부의 csis-hs-settle 13→40, ISI 두 노드와 cap_device·m2m_device 의 compatible 을 외부 모듈 imx8_isi_ext 의 이름(cantops,imx8mp-isi-ext 등)으로. dtc 로 되푼 dts 가 4채널 FHD 50 을 잰 시험 dtb(imx8mp-evk-isiext-c01-500-c01clk266.dtb)와 같다. 외부 모듈이 올라가지 않는 장비에는 postinst 가 builtin-isi/imx8mp-evk.dtb 로 이 파일을 덮는다."
+    },
+    {
+      "path": "dist/pim/opt/pim/boot/builtin-isi/imx8mp-evk.dtb",
+      "mode": "100644",
+      "source": {
+        "repo": "pim-package-jhw tools/make_isi_dtbs.sh (원본: 1.0.0.11 의 이 파일, sha256 10b46b0c6f912f52b950211c2973270d1b3984f4a992382cc5a33874b0bd6ce1, linux-imx-pim local worktree dc2d778fd210fe829b5e2973cbc6bfc9b246a929 빌드)",
+        "commit": "dc2d778fd210fe829b5e2973cbc6bfc9b246a929",
+        "build": "tools/make_isi_dtbs.sh <1.0.0.11 imx8mp-evk.dtb> dist/pim/opt/pim/boot/imx8mp-evk.dtb dist/pim/opt/pim/boot/builtin-isi/imx8mp-evk.dtb"
+      },
+      "required_strings": [
+        "invensense,iim42652",
+        "fsl,imx8mp-isi"
+      ],
+      "note": "외부 ISI 모듈(imx8_isi_ext)이 커널에 올라가지 않는 장비에 postinst 가 imx8mp-evk.dtb 대신 까는 판이다(isi_ext_dtb_select.sh). 1.0.0.11 의 imx8mp-evk.dtb 에서 두 수신부의 csis-hs-settle 만 13→40 으로 바꿨고 ISI 는 커널 내장 드라이버 이름(fsl,imx8mp-isi) 그대로다. postinst 의 /opt/pim/boot/imx8mp*.dtb 복사에 걸리지 않도록 하위 디렉터리에 둔다.",
+      "sha256": "1a752a471f94e95ae0868be1a9a44c043db2b9555642be2e50f212500e65f437",
+      "size": 63689
     },
     {
       "path": "dist/pim/opt/pim/boot/imx8mp-evk-pre-iim42652.dtb",
