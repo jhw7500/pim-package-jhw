@@ -1,5 +1,15 @@
 # PIM Package Release Notes
 
+## Unreleased (2026-12-13)
+
+### 1.0.0.13 — 4-channel FHD 50 configuration, stage 2: G2D copy in gstApp (issue #287)
+
+- Package version is `1.0.0.13`. `dpkg --compare-versions 1.0.0.13 gt 1.0.0.12` is true.
+- The change history in `DEBIAN/control` has a `1.0.0.13` line.
+- **Why.** With two cameras arriving in one wide frame, the G2D batch step converted YUY2 to RGBx
+  and the encoder converted it back to YUV. Above FHD 30 on four channels that G2D path was the
+  limit. Stage 2 replaces the conversion with a plain copy on the same 1.0.0.12 link setup.
+
 ## Unreleased (2026-12-12)
 
 ### 1.0.0.12 — 4-channel FHD 50 configuration, stage 1: link, external ISI, hs-settle 40 (issue #287)

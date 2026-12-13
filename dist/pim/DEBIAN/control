@@ -1,5 +1,5 @@
 Package: pim-mp
-Version: 1.0.0.12
+Version: 1.0.0.13
 Replaces: cis
 Breaks: cis
 Section: test
@@ -92,3 +92,4 @@ Description: PIM application
 1.0.0.10 : camera fps limit moved to the max9296 driver (1 to 120 per channel, over the mode maximum only a kernel warning), gstApp fps sum and per-resolution limits removed
 1.0.0.11 : the max9296 driver guide in /opt/pim/docs describes the 1.0.0.10 fps behaviour (mode maximum, kernel warning up to 120), no binary or configuration change
 1.0.0.12 : 4-channel FHD 50 configuration: max9296 33fe190 (FSYNC time grid, csi_rate=10 with the 450c AP1302 firmware), ISI on an external module without panic interrupts, CSI hs-settle 40; the built-in ISI dtb is installed when that module does not load
+1.0.0.13 : 4-channel FHD 50 configuration stage 2: gstApp 6eeae87 copies the paired camera frames on the G2D without colour conversion before the encoder (edgeconf VHL_CAM.g2d_copy, default true; false keeps the RGBx path)
