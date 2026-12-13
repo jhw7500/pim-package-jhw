@@ -9,6 +9,15 @@
 - **Why.** With two cameras arriving in one wide frame, the G2D batch step converted YUY2 to RGBx
   and the encoder converted it back to YUV. Above FHD 30 on four channels that G2D path was the
   limit. Stage 2 replaces the conversion with a plain copy on the same 1.0.0.12 link setup.
+- **gstApp `6eeae87`** (was `a6701b5`). The only code change is jhw7500/gstApp#172 (gstApp issue
+  #168). When both channels of a pair are on, the encoders crop on the G2D, there is no text
+  overlay and `dual_enc` is off (and, when capture is on without direct YUV, `capture.g2d_crop` is
+  on and the capture encoder is not raw or png), the G2D batch step labels the camera YUY2 as RGB16
+  and copies it, and the encoder input is labelled YUY2 again with `colorimetry=bt601`. A pair that does not meet
+  these conditions logs the reason once at start and keeps the RGBx path, and so does
+  `VHL_CAM.g2d_copy: false`. Recordings and streams on the copy path are now tagged limited range
+  (`tv`) instead of full range (`pc`); a player that follows the tag shows the same colours.
+  Direct-YUV capture is unchanged; its JPEG range is tracked in jhw7500/gstApp#171.
 
 ## Unreleased (2026-12-12)
 
