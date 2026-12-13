@@ -9,11 +9,13 @@
 - **Why.** This release packages the configuration that carried 4-channel FHD 50 within spec
   (deserializer CSI output 1000, receivers at 266 MHz, hs-settle 40, ISI panic interrupts off).
   Stage 2 (the A1 path in gstApp) is added on top of it separately.
-- **max9296 `42d41a7`** (was `2ef82e5`). Two source changes. #120 drives the FSYNC pulses on an
+- **max9296 `33fe190`** (was `2ef82e5`). Three source changes. #120 drives the FSYNC pulses on an
   absolute time grid at real-time priority (`fsync_grid`, default 1) and writes the AP1302
   trigger mismatch limits as 0 in every mode (`trigger_no_skip`, default 1). #126 adds the
-  `csi_rate` parameter (10 sets the deserializer CSI output to 1000 Mbps per lane, only for mode
-  tables that write that register).
+  `csi_rate` parameter (10 sets the deserializer CSI output to 1000 Mbps per lane and writes
+  `0x0331` as `0xA0`). #128 also writes `0x0331=0xA0` after the `0x0320` row for single-channel
+  tables that have no `0x0331` row, so a two-channel setup with one camera per deserializer
+  (ch1 and ch3) also receives frames with hs-settle 40.
 - **Firmware and options.** `/lib/firmware/v4l-ap1302-ar0234-450c.fw` is added (the product
   firmware file is unchanged) and `/etc/modprobe.d/max9296.conf` sets
   `firmware=v4l-ap1302-ar0234-450c.fw csi_rate=10`. Boot and every recovery reload use

@@ -30,18 +30,18 @@
     },
     {
       "path": "dist/pim/opt/pim/driver/max9296.ko",
-      "sha256": "a204056ebf170c5152aa9240541c691a489b75cf306ed4920389d3faab1e39c8",
-      "size": 1179592,
+      "sha256": "560dd38299a58ace1c5ded11d0d81a22bfb492161b25003d338206684cab3a26",
+      "size": 1182128,
       "mode": "100644",
       "arch": "aarch64",
       "storage": "lfs",
       "module_version": "2.12",
       "source": {
         "repo": "jhw7500/max9296",
-        "commit": "42d41a7",
-        "build": "./make-for-imx8 (깨끗한 git clone 을 42d41a7 로 detach, Yocto SDK 5.10-hardknott, cortexa53-crypto-poky-linux)"
+        "commit": "33fe190",
+        "build": "./make-for-imx8 (깨끗한 git clone 을 33fe190 으로 detach, Yocto SDK 5.10-hardknott, cortexa53-crypto-poky-linux)"
       },
-      "note": "MAX9296 42d41a7 빌드다(SW_VERSION 은 2.12 그대로라 module_version 도 2.12, srcversion FE2609D8C08FF0190576F55). 직전 배포본(2ef82e5)과의 드라이버 소스 차이는 jhw7500/max9296 PR #125(이슈 #120)와 PR #127(이슈 #126)이다 — 2ef82e5...42d41a7 에서 바뀐 코드 파일은 max9296.c·max9296_fsync_grid.h·max9296_csi_rate.h 와 그 시험이다. #120: FSYNC 펄스를 절대 시각 격자에 실시간 우선순위로 내고(fsync_grid, 기본 1) 모든 모드에서 AP1302 트리거 불일치 한도 0x6112/0x6116 을 0 으로 쓴다(trigger_no_skip, 기본 1). 읽기 전용 계수 fsync_pulses·fsync_late·fsync_lat_hist 와 fsync_spin_us 가 더해졌다. #126: csi_rate — 0(기본)은 모드 표 그대로, 10 은 역직렬화기 CSI 출력을 레인당 1000 Mbps 로 내고 0x0331 을 0xA0 으로 쓰며 0x0331 을 쓰는 모드 표에만 적용된다. 이 패키지는 dist/pim/etc/modprobe.d/max9296.conf 로 csi_rate=10 과 펌웨어 v4l-ap1302-ar0234-450c.fw 를 준다. 빌드 경고 15건, 오류 0건. 모드 표 fps 처리(#122) 등 기존 기능 설명은 2ef82e5 배포 노트(커밋 b79245e)를 따른다.",
+      "note": "MAX9296 33fe190 빌드다(SW_VERSION 은 2.12 그대로라 module_version 도 2.12, srcversion BBAD9A7B96B91881E80785C). 직전 배포본(2ef82e5)과의 드라이버 소스 차이는 jhw7500/max9296 PR #125(이슈 #120), PR #127(이슈 #126), PR #129(이슈 #128)이다 — 2ef82e5...33fe190 에서 바뀐 코드 파일은 max9296.c·max9296_fsync_grid.h·max9296_csi_rate.h 와 그 시험이다. #120: FSYNC 펄스를 절대 시각 격자에 실시간 우선순위로 내고(fsync_grid, 기본 1) 모든 모드에서 AP1302 트리거 불일치 한도 0x6112/0x6116 을 0 으로 쓴다(trigger_no_skip, 기본 1). 읽기 전용 계수 fsync_pulses·fsync_late·fsync_lat_hist 와 fsync_spin_us 가 더해졌다. #126: csi_rate — 0(기본)은 모드 표 그대로, 10 은 역직렬화기 CSI 출력을 레인당 1000 Mbps 로 내고 0x0331 을 0xA0 으로 쓴다. #128: 0x0331 행이 없는 단일 채널 표에도 0x0320 행 뒤에 0x0331=0xA0 을 더 쓴다(기준 보드 .4 2채널 FHD15·4채널 FHD30 시작 각 6/6, 수신 오류 증가 없음). 이 패키지는 dist/pim/etc/modprobe.d/max9296.conf 로 csi_rate=10 과 펌웨어 v4l-ap1302-ar0234-450c.fw 를 준다. 빌드 경고 15건, 오류 0건. 모드 표 fps 처리(#122) 등 기존 기능 설명은 2ef82e5 배포 노트(커밋 b79245e)를 따른다.",
       "required_strings": [
         "dev_attr_prepare",
         "max9296_prepare_adopt_power_locked",
