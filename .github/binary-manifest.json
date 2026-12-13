@@ -4,13 +4,13 @@
   "binaries": [
     {
       "path": "dist/pim/usr/local/bin/gstApp",
-      "sha256": "a2fcf3b4bda903d0c1439201c09f478b4b5220a91f5008e194a5d533c26ff319",
-      "size": 2221160,
+      "sha256": "ef7c5bd4cbed05d220c02190df73e59c3036e26d8836baf7b08c1cdadca4e241",
+      "size": 2233680,
       "mode": "100755",
       "arch": "aarch64",
       "source": {
         "repo": "jhw7500/gstApp",
-        "commit": "a6701b5",
+        "commit": "6eeae87",
         "build": "./make-for-imx8 (Yocto SDK 5.10-hardknott, cortexa53-crypto-poky-linux)"
       },
       "required_strings": [
@@ -24,9 +24,10 @@
         "/run/pim-camera/config/pim_runtime.json",
         "direct_yuv",
         "g2d_crop",
+        "g2d_copy",
         "subsampling"
       ],
-      "note": "MAX9296 병렬 prepare와 edgeconf 기반 640x360/crop 제어 통합본이다. crop_enable, 공통 dz, 채널별 dz_x/dz_y를 prepare 전에 원자 적용하고 single-camera에서는 실제 활성 슬롯으로 AE/gain/exposure를 전달한다. 31~120 FPS manual exposure는 경고 후 JSON seed를 적용하고 AE auto는 seed를 생략한다. 해상도별 fps 상한 preflight 는 a6701b5 에서 없앴다(아래). malformed edgeconf 배열은 기동 시 거부한다. required_strings의 MAX9296_PREPARE, MAX9296_CROP, MAX9296_EXPOSURE, owner lock 경로가 빠진 바이너리는 이 계약을 제공하지 않는다. camera-health v1 producer도 유지한다. 2026-09-15 갱신: gstApp master 41b02dd 기준. 설정 접근자를 목적지 타입별로 분리해(json_get_string/json_get_bool) 값 타입이 틀릴 때 목적지를 다른 폭으로 쓰던 메모리 손상을 없앴다(이슈 #116). 재파싱 시 이전 문서를 붙들어 dangling 을 없앤 이슈 #112 수정도 포함한다. 1a07588 은 캡처 키 subsampling / g2d_crop / direct_yuv, 인코더 경로 g2d_crop 키, 한 쌍에 채널 하나만 켠 turbo 캡처 충돌(crash) 수정을 더한다. a6701b5 는 채널 fps 합계 한도(640x360·1280x720 240, 1920x1080 180)와 해상도별 채널 fps 상한(120·60·30)을 지워 fps 정책을 max9296 드라이버의 prepare 에 맡긴다(jhw7500/gstApp#166, 이슈 #165). 지원 해상도·fps 0·두 CSI 의 fps 불일치 거부는 남는다. 1a07588...a6701b5 의 코드 변경은 #166 뿐이다. 직전 배포본과 같은 경로(~/ai/opencode/projects/gstApp, 공용 checkout 대신 bind mount 한 사본)에서 빌드했고, 같은 방법으로 1a07588 을 빌드하면 직전 배포본(1cad4314fdb6…)과 바이트가 같았다."
+      "note": "MAX9296 병렬 prepare와 edgeconf 기반 640x360/crop 제어 통합본이다. crop_enable, 공통 dz, 채널별 dz_x/dz_y를 prepare 전에 원자 적용하고 single-camera에서는 실제 활성 슬롯으로 AE/gain/exposure를 전달한다. 31~120 FPS manual exposure는 경고 후 JSON seed를 적용하고 AE auto는 seed를 생략한다. 해상도별 fps 상한 preflight 는 a6701b5 에서 없앴다(아래). malformed edgeconf 배열은 기동 시 거부한다. required_strings의 MAX9296_PREPARE, MAX9296_CROP, MAX9296_EXPOSURE, owner lock 경로가 빠진 바이너리는 이 계약을 제공하지 않는다. camera-health v1 producer도 유지한다. 2026-09-15 갱신: gstApp master 41b02dd 기준. 설정 접근자를 목적지 타입별로 분리해(json_get_string/json_get_bool) 값 타입이 틀릴 때 목적지를 다른 폭으로 쓰던 메모리 손상을 없앴다(이슈 #116). 재파싱 시 이전 문서를 붙들어 dangling 을 없앤 이슈 #112 수정도 포함한다. 1a07588 은 캡처 키 subsampling / g2d_crop / direct_yuv, 인코더 경로 g2d_crop 키, 한 쌍에 채널 하나만 켠 turbo 캡처 충돌(crash) 수정을 더한다. a6701b5 는 채널 fps 합계 한도(640x360·1280x720 240, 1920x1080 180)와 해상도별 채널 fps 상한(120·60·30)을 지워 fps 정책을 max9296 드라이버의 prepare 에 맡긴다(jhw7500/gstApp#166, 이슈 #165). 지원 해상도·fps 0·두 CSI 의 fps 불일치 거부는 남는다. 1a07588...a6701b5 의 코드 변경은 #166 뿐이다. 직전 배포본과 같은 경로(~/ai/opencode/projects/gstApp, 공용 checkout 대신 bind mount 한 사본)에서 빌드했고, 같은 방법으로 1a07588 을 빌드하면 직전 배포본(1cad4314fdb6…)과 바이트가 같았다. 6eeae87 은 두 카메라가 한 프레임으로 오는 쌍에서 G2D 묶음 단계가 색 변환 없이 복사하는 경로(edgeconf VHL_CAM.g2d_copy, 기본 켬)와 인코더 앞 caps 의 colorimetry=bt601 을 더한다(jhw7500/gstApp#172, 이슈 #168). a6701b5...6eeae87 의 코드 변경은 #172 뿐이고 나머지는 워크플로 파일이다. 6eeae87 은 공용 checkout 이 아닌 분리된 worktree 에서 빌드했다."
     },
     {
       "path": "dist/pim/opt/pim/driver/max9296.ko",

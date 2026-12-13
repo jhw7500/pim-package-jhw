@@ -212,6 +212,7 @@ class RuntimeConfigTests(unittest.TestCase):
             ("capture", "g2d_crop"),
             ("capture", "direct_yuv"),
             (None, "g2d_crop"),
+            (None, "g2d_copy"),
         )
 
         def with_value(parent, key, value):
@@ -230,6 +231,7 @@ class RuntimeConfigTests(unittest.TestCase):
         self.assertIs(True, base["VHL_CAM"]["capture"]["g2d_crop"])
         self.assertIs(False, base["VHL_CAM"]["capture"]["direct_yuv"])
         self.assertIs(True, base["VHL_CAM"]["g2d_crop"])
+        self.assertIs(True, base["VHL_CAM"]["g2d_copy"])
 
         for parent, key in capture_keys:
             with self.subTest(missing=key, parent=parent):
