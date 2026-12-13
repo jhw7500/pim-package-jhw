@@ -129,6 +129,8 @@
 │ log_level            │ 0~7               │ VHL_CAM 계열 로그 레벨                             │
 │ debug_level          │ 0~                │ 디버그 레벨                                        │
 │ g2d_crop             │ true/false        │ 기본 true. 녹화·스트리밍 채널 잘라내기를 G2D가 함  │
+│ g2d_copy             │ true/false        │ 기본 true. 두 채널 쌍의 G2D 묶음 단계가 색 변환  │
+│                      │                   │ 없이 복사함. false 면 이전 RGBx 변환 경로     │
 └──────────────────────┴───────────────────┴────────────────────────────────────────────────────┘
 ```
 
@@ -434,6 +436,7 @@ RTSP 스트림 튜닝.
 - `i2c[12].exp_time` 누락 → `10000`
 - `queue_tune` / `rtsp_tune` / `capture`의 누락 키 → 기본값 자동 채움 (`capture.subsampling` 444, `capture.g2d_crop` true, `capture.direct_yuv` false 포함)
 - `VHL_CAM.g2d_crop` 누락 → `true`
+- `VHL_CAM.g2d_copy` 누락 → `true`
 - `app` → `"gstApp"`로 강제
 
 구식 평탄 키(`bitrate`, `cam_chN`, `chN.exp_time`, `vflip`/`hflip` 최상위 등)는 `update_edgeconf` 가 돌 때 삭제됩니다 — 적어도 사라집니다.

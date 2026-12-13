@@ -182,6 +182,7 @@
       "sd_tmp_path": "/mnt/sd_cam/tmp",
       "final_path": "/mnt/sd_cam",
       "g2d_crop": true,
+      "g2d_copy": true,
       "queue_tune": {
          "main_src_time_ms": 300,
          "enc_src_time_ms": 300,

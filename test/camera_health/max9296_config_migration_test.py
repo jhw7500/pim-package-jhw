@@ -117,6 +117,21 @@ def check_capture_key_migration() -> None:
     assert migrate(once) == once, "running the updater twice changed the document"
 
 
+def check_g2d_copy_migration() -> None:
+    # Bases up to 1.0.0.12 have no VHL_CAM.g2d_copy: the updater adds true and touches nothing else.
+    base = json.loads(BASE.read_text(encoding="utf-8"))
+    assert base["VHL_CAM"]["g2d_copy"] is True, "base does not carry g2d_copy true"
+    old = operator_edits(json.loads(BASE.read_text(encoding="utf-8")))
+    old["VHL_CAM"].pop("g2d_copy")
+    migrated = migrate(old)
+    assert migrated["VHL_CAM"]["g2d_copy"] is True, "updater did not add g2d_copy true"
+    expected = migrate(operator_edits(json.loads(BASE.read_text(encoding="utf-8"))))
+    assert migrated == expected, "g2d_copy migration changed another value"
+    chosen = json.loads(BASE.read_text(encoding="utf-8"))
+    chosen["VHL_CAM"]["g2d_copy"] = False
+    assert migrate(chosen)["VHL_CAM"]["g2d_copy"] is False, "updater overwrote g2d_copy false"
+
+
 def check_unfilled_keys_match_updater() -> None:
     # Top-level base keys the updater does not create must be exactly the ones start refuses to fill.
     base = json.loads(BASE.read_text(encoding="utf-8"))
@@ -270,6 +285,7 @@ def main() -> int:
         )
 
     check_capture_key_migration()
+    check_g2d_copy_migration()
     check_unfilled_keys_match_updater()
     check_default_codec_migration()
 

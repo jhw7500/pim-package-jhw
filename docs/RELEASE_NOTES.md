@@ -18,6 +18,11 @@
   `VHL_CAM.g2d_copy: false`. Recordings and streams on the copy path are now tagged limited range
   (`tv`) instead of full range (`pc`); a player that follows the tag shows the same colours.
   Direct-YUV capture is unchanged; its JPEG range is tracked in jhw7500/gstApp#171.
+- **edgeconf `VHL_CAM.g2d_copy`.** The base file now carries `"g2d_copy": true`, so the runtime
+  config check requires it as a boolean. A device edgeconf without the key gets `true` at camera
+  start (from the base defaults, the file is not changed) and from `update_edgeconf.sh` on install;
+  an explicit `false` is kept. gstApp itself also defaults to `true`, so behaviour is the same with
+  or without the key.
 
 ## Unreleased (2026-12-12)
 
