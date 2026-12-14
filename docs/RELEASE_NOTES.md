@@ -1,5 +1,41 @@
 # PIM Package Release Notes
 
+## Unreleased (2026-12-14)
+
+### 1.0.0.14 — Exposure value at high-fps auto exposure, 720p mode maximum 100 (issue #287)
+
+- Package version is `1.0.0.14`. `dpkg --compare-versions 1.0.0.14 gt 1.0.0.13` is true.
+- The change history in `DEBIAN/control` has a `1.0.0.14` line.
+- **Why.** Above 30 fps with auto exposure, gstApp and the driver skipped the exposure seed, so
+  the product auto exposure (fixed exposure, automatic gain) ran on the firmware default exposure
+  instead of the configured `exp_time`. Four-channel 720p delivers up to 100 fps (measured
+  2026-12-14), but the driver's mode maximum was 60, so requests above it were in the warning range.
+- **max9296 `9dbc648`** (was `33fe190`). Two source changes: jhw7500/max9296#132 (issue #124) and
+  #134 (issue #133). #124: the settings replay at prepare and STREAMON writes the exposure seed
+  above 30 fps with auto or manual exposure, and writes the shared `exp_time` capped at 80% of the
+  frame period (120 fps 6667, 60 fps 13333, 50 fps 16000 us). When it caps, the kernel log has one
+  `exposure seed capped` line. Runtime `exp_time`/`exp_time_chX` writes are not capped. #133: the
+  1280x720 mode maximum goes from 60 to 100, so requests of 61 to 100 fps no longer log
+  `over mode max`. Module parameter names are unchanged. 15 build warnings (as before), 0 errors.
+- **gstApp `d7529e6`** (was `6eeae87`). The only code change is jhw7500/gstApp#173 (gstApp issue
+  #167). Above 30 fps, when every enabled slot uses auto exposure, gstApp no longer skips the
+  exposure seed and sends the configured `exp_time` to the driver, which caps it and warns. The
+  `[MAX9296_EXPOSURE] skip seed` log line is gone. Behaviour at 30 fps and below and with manual
+  exposure is unchanged.
+- **Impact.** Above 30 fps with auto exposure, the exposure time becomes the configured value
+  (at most 80% of the frame period). As noted in gstApp issue #167, 360p at 120 fps with
+  `exp_time` 10000 now uses 6667 us, about 20% shorter than the earlier measurement (about
+  8300 us). If the gain is already at its maximum, the image can be that much darker.
+- **Package driver guide** (`/opt/pim/docs/V4L2_CTRL_GUIDE.md`): the 1280x720 mode maximum reads 100
+  (table, section 3.3, supported fps range, section 5), and section 3.3 describes the seed
+  behaviour above.
+- **Manifest.** The max9296 entry requires the string `exposure seed capped` (once in the new
+  driver, absent from the previous one). The gstApp change removes a string, which required
+  strings cannot check (`skip seed` appears once in the previous binary, not in the new one).
+- **Board check.** Not done yet. On the reference board: #167 (no `skip seed` at 31 to 120 fps
+  with auto exposure, applied exposure = min(configured value, 80% of the period)), #124 (seed
+  readback), #133 (720p at 100 fps).
+
 ## Unreleased (2026-12-13)
 
 ### 1.0.0.13 — 4-channel FHD 50 configuration, stage 2: G2D copy in gstApp (issue #287)
