@@ -32,9 +32,41 @@
 - **Manifest.** The max9296 entry requires the string `exposure seed capped` (once in the new
   driver, absent from the previous one). The gstApp change removes a string, which required
   strings cannot check (`skip seed` appears once in the previous binary, not in the new one).
-- **Board check.** Not done yet. On the reference board: #167 (no `skip seed` at 31 to 120 fps
-  with auto exposure, applied exposure = min(configured value, 80% of the period)), #124 (seed
-  readback), #133 (720p at 100 fps).
+- **Installation check** (the same development board as 1.0.0.13, 2026-12-15):
+  - `pim-mp-1.0.0.14.deb` built from the tree of commit `c7e11d0` with `./docker/build.sh`
+    (sha256 `ffa5dc60860c…`) was installed over 1.0.0.13. `dpkg -i` exited 0 and `dpkg --audit`
+    printed nothing. The installed gstApp is `fff3d6760a76…`, the max9296 module file is
+    `cff60b8f2dbf…`, and no path of the device edgeconf changed value. After a reboot the loaded
+    module's srcversion was `A533DCF9DA5C6F81E61F1D6` and the board's own configuration (two
+    channels at 15 fps, H.265) recorded both channels.
+  - Exposure seed on 4 channels (package gstApp and module, H.265 at 2048 kbps, auto exposure,
+    app trace 240 s, CPU clock fixed at 1.6 GHz, one run per point). At each point the four
+    channels read the same `0x500c`, and the exposure the ISP applied (rows × line time) was
+    within 20 us of it. Each point's closed recording segment had fps × 60 s frames. CPU uses
+    4 cores = 100%, two 60 s windows.
+    - 640×360 at 120 fps, `exp_time` 5000: `0x500c` 5000 (below the 6667 cap, not cut). Received
+      fps per port 119.75 and 119.84, skipped 0.18% and 0.14%, CPU board 27.3–27.6% and gstApp
+      15.8–15.9%.
+    - 1280×720 at 60 fps, `exp_time` 12000: `0x500c` 12000, skipped 0.007%, CPU board 21.1–21.3%
+      and gstApp 9.4%. The same configuration with the 1.0.0.13 gstApp (`ef7c5bd4…`) reads the
+      driver default 10000 and leaves two `[MAX9296_EXPOSURE] skip seed` lines (none with the new
+      app). Only the app differs in this control.
+    - 1280×720 at 60 fps, `exp_time` 20000: `0x500c` 13333 (80% of the period), with 8
+      `exposure seed capped` kernel warnings. CPU board 21.2–21.3% and gstApp 9.6%.
+    - 1280×720 at 100 fps, `exp_time` 10000: `0x500c` 8000 and no `over mode max` notice.
+      Received fps per port 99.10 and 98.92, skipped 0.90% and 1.08%, CPU board 32.6–34.3% and
+      gstApp 20.8–21.2%.
+    - 1920×1080 at 50 fps, `exp_time` 10000: `0x500c` 10000 (below the 16000 cap). Received fps
+      per port 49.45 and 49.56, skipped 0.42% and 0.23%, CPU board 36.2–37.5% and gstApp
+      10.9–11.0%. 25 `over mode max` notices (50 fps in a mode whose maximum is 30).
+    - 1920×1080 at 30 fps, `exp_time` 12000 (the 30 fps or lower control): `0x500c` 12000, no cap
+      warning, received fps per port 30.00 and 30.00, nothing skipped, CPU board 16.3–16.8% and
+      gstApp 5.8%.
+  - 720p at 60 fps, `exp_time` 12000 readback: after a module reload (2 firmware load lines),
+    after restarting only gstApp in the same power cycle (`gstapp_restart`, 0 firmware load
+    lines), and after another module reload, `0x500c` read 12000 and the ISP exposure 11994 us
+    each time. The camera hard reset path (`cam_hard_reset.sh`) was not run.
+  - After the measurement the installed edgeconf was restored, and the board stays on 1.0.0.14.
 
 ## Unreleased (2026-12-13)
 
