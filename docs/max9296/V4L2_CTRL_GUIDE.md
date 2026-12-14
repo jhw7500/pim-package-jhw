@@ -29,7 +29,7 @@ V4L2 subdev 노드도 이 전역 채널과 정합되게 사용한다.
 | 카메라당 출력 | single V4L2 폭 | dual V4L2 폭 | 모드 표 최대 FPS | 노출 경고 기준 |
 |---:|---:|---:|---:|---:|
 | 1920x1080 | 1920x1080 | 3840x1080 | 30 | 30 |
-| 1280x720 | 1280x720 | 2560x720 | 60 | 30 |
+| 1280x720 | 1280x720 | 2560x720 | 100 | 30 |
 | 640x360 | 640x360 | 1280x360 | 120 | 30 |
 
 모드 표 최대를 넘는 FPS 요청도 120 FPS까지는 커널 경고(`over mode max`)를 남기고 진행한다.
@@ -164,7 +164,7 @@ firmware를 다시 로드한다. gstApp 재시작만으로는 하드웨어 epoch
 
 ### 3.3 노출 쓰기 검증·경고 정책
 
-일반 영상 모드 표 최대 FPS(640x360 120, 1280x720 60, 1920x1080 30)와
+일반 영상 모드 표 최대 FPS(640x360 120, 1280x720 100, 1920x1080 30)와
 `EXP_TIME(0x500c)` qualification 경고 기준은 별도다. 모드 표 최대를 넘는 요청은
 120 FPS까지 경고(`over mode max`) 후 진행한다.
 노출 경고 기준 30 FPS는 모든 모드에 같고, hard limit가 아니라 기존 qualification 경고 기준이다.
@@ -173,11 +173,15 @@ firmware를 다시 로드한다. gstApp 재시작만으로는 하드웨어 epoch
 요청 노출값, frame period, 검증 상한과 `over_period` 여부를 경고하고 적용한다.
 0 FPS와 121 FPS 이상은 `-EINVAL`로 거부한다.
 
-고속 운용에서 AE auto이면 초기 exposure seed만 생략하고 gain/AWB/flip
-등은 유지한다. JSON `exp_time`을 기동 시 적용하려면 `ae_on=false`로 설정한다.
-런타임에는 V4L2 `exp_time`/`exp_time_chX`를 변경할 수 있다. 120 FPS의 nominal
-frame period는 약 8,333 us이므로 `exp_time=5000`처럼 짧은 값부터 시험하고
-계층별 FPS와 영상을 확인한다. 30 FPS 이하에서는 기존 노출·gain·AE 동작을
+prepare 와 STREAMON 의 설정 재생은 AE auto·수동과 상관없이 JSON `exp_time`을 초기
+노출 seed로 쓴다. 제품 AE 모드도 seed로 쓴 노출을 그대로 쓰므로, seed를 건너뛰면
+설정값 대신 펌웨어 기본 노출이 남는다. 30 FPS를 넘으면 공유 `exp_time`을 프레임 주기의
+80%(가장 가까운 정수, 120 FPS 6667 · 60 FPS 13333 · 50 FPS 16000 us)로 잘라 쓰고,
+잘랐으면 커널 로그에 `exposure seed capped` 한 줄(채널 또는 `dual-pair`, FPS, 요청값,
+적용값)을 남긴다. 런타임 V4L2 `exp_time`/`exp_time_chX` 쓰기와 명시적 `exp_time_chX`
+override 복원은 자르지 않는다. 120 FPS의 nominal frame period는 약 8,333 us이므로
+런타임에 바꿀 때는 `exp_time=5000`처럼 짧은 값부터 시험하고 계층별 FPS와 영상을
+확인한다. 30 FPS 이하에서는 기존 노출·gain·AE 동작을
 유지한다. SoC 정지 이력이 있는 수동 WB `0x510a` 쓰기는 추가하지 않았다.
 
 ### 3.4 MCP4018 디지털 가변저항
@@ -264,7 +268,8 @@ v4l2-ctl -d /dev/v4l-subdev2 -c dma_reg_write_ch0=$((0x30700001))
   이를 넘는 요청도 120 FPS(AR0234 정격)까지는 거부하지 않고 커널 경고(`over mode max`)를
   남긴 뒤 진행한다. 검증되지 않은 구간이며 실제 속도는 낮을 수 있다. 0과 121 이상은 `-EINVAL`.
 - 1920x1080: 최대 30 FPS
-- 1280x720: 최대 60 FPS
+- 1280x720: 최대 100 FPS (4채널 실측: 100 요청에 98.7 FPS·건너뜀 1.27%, 60 요청에 59.99 FPS.
+  110·120 요청은 카메라 쪽이 요청의 절반 이하만 낸다.)
 - 640x360: 일반 모듈에서 최대 120 FPS 요청 가능. 별도 qualification 모듈은 없다.
 - 120은 요청 허용 상한이며 `KEEP` 경로 과거 실측 113~115 FPS는 엄격 기준
   118.8 FPS를 통과하지 못했다. 따라서 정확한 120 FPS 전달을 보장하지 않는다.
@@ -451,7 +456,7 @@ jq -e . "$CONF.360p.tmp"
 `cam_hard_reset.sh -s -S` 또는 `init_cam.sh`를 실행한다. FHD는
 `cam_width=1920, cam_height=1080`, HD는 `1280,720`, 360p는 `640,360`으로
 선택하며 crop 키는 어느 해상도에서도 독립적으로 쓸 수 있다. 모드 표 최대 FPS는
-FHD 30, HD 60, 360p 120이다(1.1절). 360p fragment의 FPS는 30이며 120 FPS 시험 시 같은 모듈에서
+FHD 30, HD 100, 360p 120이다(1.1절). 360p fragment의 FPS는 30이며 120 FPS 시험 시 같은 모듈에서
 `max9296_640x360_120_fragment.json`을 적용하고 하드 리셋한다.
 
 ```bash
