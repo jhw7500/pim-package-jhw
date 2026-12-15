@@ -130,11 +130,11 @@ gstApp + max9296 변경 후:
 
 | 배포 경로 | 정본 | 파일 마지막 변경 | 복사 시점 master | sha256 |
 | --- | --- | --- | --- | --- |
-| `dist/pim/opt/pim/bin/cam_hard_reset.sh` | max9296 `tools/cam_hard_reset.sh` | `fceeddd` | `edd8fda` | `081e3fd242a3e95006e5cee14eb1dc4ed6ad01357c26c7328fb791c4370de531` |
-| `dist/pim/opt/pim/bin/cam_fps_stack.sh` | max9296 `tools/cam_fps_stack.sh` | `d15d613` | `9467ecd` | `0c517795c947105e50951fb9743cb1550bd0a65b2921024bf25ddbc2d209b21a` |
-| `dist/pim/opt/pim/bin/cam_360p_resource.sh` | max9296 `tools/cam_360p_resource.sh` | `9467ecd` | `9467ecd` | `bade675c2ec06596a61fa6e6c9ff969c148b294dbd43dad6ba58ef358d41bcd6` |
-| `dist/pim/opt/pim/bin/uyvy_frame_check.py` | max9296 `tools/uyvy_frame_check.py` | `9467ecd` | `9467ecd` | `b4b4d610c56175a836f6f19fe66bf9464ab5536b553e7363ef796a21d7ca9580` |
-| `dist/pim/opt/pim/bin/rgb565_frame_check.py` | max9296 `tools/rgb565_frame_check.py` | `334291f` | `334291f` | `9dd626dda8ee4e98b770b45db13632f9ac490b5a07bedf027f53fd6cef268d6d` |
+| `dist/pim/opt/pim/bin/cam_hard_reset.sh` | max9296 `tools/cam_hard_reset.sh` | `5ec5886` | `1197575` | `081e3fd242a3e95006e5cee14eb1dc4ed6ad01357c26c7328fb791c4370de531` |
+| `dist/pim/opt/pim/bin/cam_fps_stack.sh` | max9296 `tools/cam_fps_stack.sh` | `bc347e1` | `8d13545` | `0c517795c947105e50951fb9743cb1550bd0a65b2921024bf25ddbc2d209b21a` |
+| `dist/pim/opt/pim/bin/cam_360p_resource.sh` | max9296 `tools/cam_360p_resource.sh` | `8d13545` | `8d13545` | `bade675c2ec06596a61fa6e6c9ff969c148b294dbd43dad6ba58ef358d41bcd6` |
+| `dist/pim/opt/pim/bin/uyvy_frame_check.py` | max9296 `tools/uyvy_frame_check.py` | `8d13545` | `8d13545` | `b4b4d610c56175a836f6f19fe66bf9464ab5536b553e7363ef796a21d7ca9580` |
+| `dist/pim/opt/pim/bin/rgb565_frame_check.py` | max9296 `tools/rgb565_frame_check.py` | `d1d899e` | `d1d899e` | `9dd626dda8ee4e98b770b45db13632f9ac490b5a07bedf027f53fd6cef268d6d` |
 
 ### 드리프트 확인
 
@@ -144,19 +144,19 @@ gstApp + max9296 변경 후:
 ```bash
 # <max9296-checkout> = max9296 저장소 체크아웃 경로. 기준 커밋은 표의
 # "파일 마지막 변경" 열 — master 가 움직여도 판정이 흔들리지 않는다.
-git -C <max9296-checkout> show fceeddd:tools/cam_hard_reset.sh \
+git -C <max9296-checkout> show 5ec5886:tools/cam_hard_reset.sh \
   | diff - dist/pim/opt/pim/bin/cam_hard_reset.sh && echo "동일"
 
-git -C <max9296-checkout> show d15d613:tools/cam_fps_stack.sh \
+git -C <max9296-checkout> show bc347e1:tools/cam_fps_stack.sh \
   | diff - dist/pim/opt/pim/bin/cam_fps_stack.sh && echo "동일"
 
-git -C <max9296-checkout> show 9467ecd:tools/cam_360p_resource.sh \
+git -C <max9296-checkout> show 8d13545:tools/cam_360p_resource.sh \
   | diff - dist/pim/opt/pim/bin/cam_360p_resource.sh && echo "동일"
 
-git -C <max9296-checkout> show 9467ecd:tools/uyvy_frame_check.py \
+git -C <max9296-checkout> show 8d13545:tools/uyvy_frame_check.py \
   | diff - dist/pim/opt/pim/bin/uyvy_frame_check.py && echo "동일"
 
-git -C <max9296-checkout> show 334291f:tools/rgb565_frame_check.py \
+git -C <max9296-checkout> show d1d899e:tools/rgb565_frame_check.py \
   | diff - dist/pim/opt/pim/bin/rgb565_frame_check.py && echo "동일"
 ```
 

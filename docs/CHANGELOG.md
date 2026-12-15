@@ -1,5 +1,10 @@
 # PIM Package Changelog
 
+## 문서 정리 (2026-12-15) — 버전 변경 없음 / max9296 커밋 해시를 새 이력으로 바꾼다 (이슈 #293)
+
+- jhw7500/max9296 이 2026-12-15 이력을 다시 써서(공개하면 안 되는 제3자 문서 제거) 커밋 해시가 거의 다 바뀌었다. 이 저장소에 적힌 옛 max9296 해시 107곳(서로 다른 32개)을 같은 길이의 새 해시로 바꿨다. 1.0.0.14 의 max9296.ko 출처는 이제 `8b36f5b` 다.
+- 옛 커밋과 새 커밋은 지운 문서를 빼면 트리가 같아서 적힌 내용의 뜻은 그대로다. 바뀐 파일은 `docs/RELEASE_NOTES.md`, `docs/CHANGELOG.md`, `docs/max9296/CHANGELOG.md`, `docs/max9296/build-deploy.md`, `docs/max9296/RELEASE_NOTES.md`, `.github/binary-manifest.json`, `dist/pim/DEBIAN/control` 이다. 바이너리·패키지 동작·버전은 바뀌지 않는다.
+
 ## 최신 변경사항 (2026-12-14) — 1.0.0.14 / 고속 자동 노출의 노출값 전달과 720p 상한 100 (이슈 #287)
 
 - 전달 패키지를 `pim-mp 1.0.0.14`로 올렸다. `dpkg --compare-versions 1.0.0.14 gt 1.0.0.13`는 참이다.
@@ -7,7 +12,7 @@
 - **왜 바꾸나**: 30fps 를 넘는 자동 노출 구성에서 gstApp 과 드라이버가 노출 시드를 건너뛰어, 제품 자동 노출(노출 고정·이득
   자동)이 설정 `exp_time` 대신 펌웨어 기본 노출로 돌았다. 또 4채널 720p 는 100fps 까지 받는데(2026-12-14 측정) 드라이버의
   모드 표 상한이 60 이라 그 위는 경고 구간이었다.
-- **max9296 `9dbc648`**(직전 `33fe190`): 소스 변경은 jhw7500/max9296#132(이슈 #124)와 #134(이슈 #133) 둘이다.
+- **max9296 `8b36f5b`**(직전 `ede6312`): 소스 변경은 jhw7500/max9296#132(이슈 #124)와 #134(이슈 #133) 둘이다.
   #124: prepare 와 STREAMON 의 설정 재생이 30fps 를 넘어도 자동 노출이든 수동이든 노출 시드를 쓰고, 공유 `exp_time` 을
   프레임 주기의 80%(120fps 6667 · 60fps 13333 · 50fps 16000 us)로 잘라 쓴다. 잘랐으면 커널 로그에 `exposure seed capped`
   한 줄을 남긴다. 런타임 `exp_time`/`exp_time_chX` 쓰기는 자르지 않는다. #133: 1280x720 모드 표 상한을 60 에서 100 으로
@@ -95,7 +100,7 @@
 - `DEBIAN/control` 설명의 변경 이력에 `1.0.0.12` 줄을 더했다.
 - **왜 바꾸나**: 4채널 FHD 50 을 사양 안에서 받은 구성(역직렬화기 CSI 출력 1000, 수신부 266 MHz, hs-settle 40, ISI
   패닉 인터럽트 끔)을 패키지 한 판으로 싣는다. 2단계(gstApp 의 A1 경로)는 이 판 위에 따로 얹는다.
-- **max9296 `33fe190`**(직전 `2ef82e5`): 소스 차이는 세 가지다. #120 은 FSYNC 펄스를 절대 시각 격자에 실시간 우선순위로
+- **max9296 `ede6312`**(직전 `647b6f8`): 소스 차이는 세 가지다. #120 은 FSYNC 펄스를 절대 시각 격자에 실시간 우선순위로
   내고(`fsync_grid`, 기본 1) 모든 모드에서 AP1302 트리거 불일치 한도를 0 으로 쓴다(`trigger_no_skip`, 기본 1). #126 은
   `csi_rate` 매개변수다(10 이면 역직렬화기 CSI 출력을 레인당 1000 Mbps 로 내고 `0x0331` 을 `0xA0` 으로 쓴다). #128 은
   `0x0331` 행이 없는 단일 채널 표에도 `0x0320` 행 뒤에 `0x0331=0xA0` 을 더 써서, 역직렬화기마다 카메라 하나인 2채널
@@ -120,11 +125,11 @@
   `test/camera_health/systemd_recovery_contract_test.py`.
 - **설치 확인**(개발 보드 한 대. 이 보드는 U-Boot 가 `imx8mp-evk-test.dtb` 를 읽으므로 설치 뒤 그 자리에 패키지의
   `imx8mp-evk.dtb` 를 복사해 부팅했다):
-  - 1.0.0.11 에서 첫 빌드(max9296 `42d41a7`)로 올렸다. `dpkg -i` 종료 코드 0, `dpkg --audit` 출력
+  - 1.0.0.11 에서 첫 빌드(max9296 `f6b65af`)로 올렸다. `dpkg -i` 종료 코드 0, `dpkg --audit` 출력
     없음, 외부 ISI 적재 시험 통과. 모듈은 `/lib/modules/<커널>/extra/` 에 들어가고 옵션 파일과 450c 펌웨어가 깔렸다.
     재부팅 뒤 ISI 두 개가 `mxc-isi-ext` 에 묶였고 두 수신부 hs-settle 40, 450c 펌웨어가 적재됐다. 그러나 보드의 원래
     설정(ch1·ch3 2채널 1920×1080 15fps, 역직렬화기마다 카메라 하나)에서 ISI 인터럽트가 0 이었다. #128 이 고친 결함이다.
-  - `33fe190` 으로 다시 빌드한 판(커밋 `6e5acac` 트리를 `./docker/build.sh` 로 빌드한 `pim-mp-1.0.0.12.deb`, sha256
+  - `ede6312` 으로 다시 빌드한 판(커밋 `6e5acac` 트리를 `./docker/build.sh` 로 빌드한 `pim-mp-1.0.0.12.deb`, sha256
     `ef2ba53694dd…`. 첫 빌드와 322개 파일 가운데 `opt/pim/driver/max9296.ko` 하나만 다르다)을 첫 빌드 위에 설치했다.
     종료 코드 0, `dpkg --audit` 출력 없음, 적재 시험 통과. 재부팅 뒤 원래 설정에서 ISI 가 포트마다 15fps 를 받았다.
   - 제품 모드 6개(4채널, 제품 앱 코드를 그대로 빌드한 대조 실행 파일, H.265 2048 kbps, 자동 노출, 앱 추적 240초): 모두
@@ -150,7 +155,7 @@
 - 전달 패키지를 `pim-mp 1.0.0.11`로 올렸다. `dpkg --compare-versions 1.0.0.11 gt 1.0.0.10`는 참이다.
 - `DEBIAN/control` 설명의 변경 이력에 `1.0.0.11` 줄을 더했다.
 - **왜 바꾸나**: `build.sh` 가 `/opt/pim/docs/` 에 넣는 `docs/max9296/V4L2_CTRL_GUIDE.md` 는 1.0.0.9·1.0.0.10 에서
-  바뀌지 않아, 1.0.0.10 이 실은 드라이버(max9296 `2ef82e5`)의 fps 동작과 다른 네 곳이 남아 있었다. 1.1절 표는 열 이름이
+  바뀌지 않아, 1.0.0.10 이 실은 드라이버(max9296 `647b6f8`)의 fps 동작과 다른 네 곳이 남아 있었다. 1.1절 표는 열 이름이
   "드라이버 요청 상한"이고 1280×720 을 30 으로 적었다(드라이버 모드 표는 60). 3.3절은 "모드가 허용하지 않는 FPS는 계속
   `-EINVAL`로 거부한다", 3.6절은 "1920x1080, 1280x720: 최대 30 FPS" 였다. 패키지 사본에만 있는 5.0절은 "운영 FPS
   상한은 FHD/HD 30, 360p 120이다" 였다.
@@ -179,9 +184,9 @@
   거부했다. 그래서 4채널 640×360 120fps(합계 480) 같은 구성이 뜨지 않았다. 센서(AR0234) 정격인 120fps 를 채널당
   상한으로 두고, 그 판단을 드라이버 한 곳에 모았다.
 - **바꾼 것**:
-  - `max9296.ko`: max9296 `2ef82e5` 빌드. 모드 표의 최대 fps 를 넘는 요청도 120 까지는 커널 경고(`over mode max`)를
+  - `max9296.ko`: max9296 `647b6f8` 빌드. 모드 표의 최대 fps 를 넘는 요청도 120 까지는 커널 경고(`over mode max`)를
     남기고 진행한다. 0 과 121 이상은 준비 요청·프레임 간격 설정·형식 설정에서 `-EINVAL` 로 거부한다. 직전
-    배포본(`172a76a`) 이후 드라이버 소스를 바꾼 커밋은 이 변경의 세 개뿐이다.
+    배포본(`2147d32`) 이후 드라이버 소스를 바꾼 커밋은 이 변경의 세 개뿐이다.
   - `gstApp`: gstApp `a6701b5` 빌드. 채널 fps 합계 한도와 해상도별 채널 fps 상한을 지웠다. 지원하지 않는 해상도,
     fps 0, 두 CSI 의 fps 가 다른 설정은 전처럼 거부한다. 직전 배포본(`1a07588`) 이후 소스 변경은 이것뿐이다.
   - `.github/binary-manifest.json`: 두 항목의 sha256·크기·출처 커밋·설명을 갱신하고, 드라이버 필수 문자열에
@@ -197,8 +202,8 @@
 - **바뀌지 않은 것**: 기준 설정(`edgeconf_pim_base.json`)과 `update_edgeconf`, 기본 코덱(H.265), 위 런타임 설정 검사와
   나머지 패키지 스크립트. `cam_fps_stack.sh` 는 설정 fps 를 측정 판정에만 쓴다.
 - **테스트**(호스트):
-  - 빌드 대조: 직전 배포본과 같은 경로에 깨끗한 소스를 두고 `./make-for-imx8` 로 `172a76a`·`1a07588` 을 빌드하면
-    직전 배포본과 sha256 이 같았다. 같은 방법으로 `2ef82e5`·`a6701b5` 를 빌드해 실었다. 오류는 0건, 경고 수는 대조
+  - 빌드 대조: 직전 배포본과 같은 경로에 깨끗한 소스를 두고 `./make-for-imx8` 로 `2147d32`·`1a07588` 을 빌드하면
+    직전 배포본과 sha256 이 같았다. 같은 방법으로 `647b6f8`·`a6701b5` 를 빌드해 실었다. 오류는 0건, 경고 수는 대조
     빌드와 같다(드라이버 15, gstApp 8).
   - `python3 tools/verify_binaries.py --strict`: 모든 항목이 목록과 일치한다.
   - `strings`: 목록의 필수 문자열이 모두 있다. 드라이버에 `over mode max` 가 있다. gstApp 의 합계 한도 거부 문구
@@ -452,7 +457,7 @@
     네 채널은 4:4:4 378%, 4:2:2 304%, 4:2:0 263%.
   - 직접 YUV(8절), 캡처만, 1920x1080 10 fps 네 채널: `subsampling` 420 에서 `direct_yuv` `false` 157.9%·157.3%,
     `true` 142.8%·142.9%(각 두 번 측정). 444 요청에서 `false` 245.5%(4:4:4 로 저장), `true` 175.6%(4:2:2 로 저장).
-- gstApp 이외의 `max9296.ko`(`172a76a`), `hantro_vc8000e_ext.ko`(`c37edf1`), GStreamer 교체본은 1.0.0.4 와
+- gstApp 이외의 `max9296.ko`(`2147d32`), `hantro_vc8000e_ext.ko`(`c37edf1`), GStreamer 교체본은 1.0.0.4 와
   같다. ord·vcm·vsd의 소스도 바뀌지 않았다.
 
 ## 최신 변경사항 (2026-11-26) — 1.0.0.4 / 채널 오류 표시가 링크 복구 뒤에 지워진다 (이슈 #192 후속)
@@ -467,7 +472,7 @@
     `state`와 `streak`도 같은 주기에 `healthy`와 0 으로 돌아간다.
   - 감시와 복구 동작은 바뀌지 않는다. 패키지 안에서 이 표시를 읽는 함수는 `lib/cam_state.sh`의
     `cam_has_channel_error`뿐이고, 그 함수는 패키지 안에 호출부가 없다.
-- gstApp(`973b1d7`), `max9296.ko`(`172a76a`), `hantro_vc8000e_ext.ko`(`c37edf1`), GStreamer 교체본은 1.0.0.3 과
+- gstApp(`973b1d7`), `max9296.ko`(`2147d32`), `hantro_vc8000e_ext.ko`(`c37edf1`), GStreamer 교체본은 1.0.0.3 과
   같다. ord·vcm·vsd의 소스도 바뀌지 않았다.
 
 ## 최신 변경사항 (2026-11-25) — 1.0.0.3 / 감시 사다리가 재부팅 전에 카메라 하드 리셋을 한다 (이슈 #192, PR #258~#265)
@@ -511,7 +516,7 @@
   `test_final_stall_scenarios.md` 하나만 싣는다.
 - **패키지에 실리는 문서**: `pim-guardian-runbook.md`와 `test_final_stall_scenarios.md`의 사다리 단계를 새 표에
   맞췄다. `camera-startup-timing.md`와 `V4L2_CTRL_GUIDE.md`는 내부 식별자를 일반 설명으로 바꿨다(PR #255·#258).
-- gstApp(`973b1d7`), `max9296.ko`(`172a76a`), `hantro_vc8000e_ext.ko`(`c37edf1`), GStreamer 교체본은 1.0.0.2 와
+- gstApp(`973b1d7`), `max9296.ko`(`2147d32`), `hantro_vc8000e_ext.ko`(`c37edf1`), GStreamer 교체본은 1.0.0.2 와
   같다. ord·vcm·vsd의 소스도 바뀌지 않았다.
 
 ## 최신 변경사항 (2026-11-15) — 1.0.0.2 / vfat SD 에서 SD 쓰기 차단이 풀린다 (이슈 #251·#252, PR #253)
@@ -531,7 +536,7 @@
 - **복구 사다리 문서**(#252, PR #253): 운영 문서 6개가 사다리 단계를 옛 스크립트 이름(`kill_test.sh`,
   `init_cam.sh`)으로 적던 것을 요청 이름(`gstapp_restart`, `module_reload`, `reboot_fallback`)과 코드의
   임계값으로 맞췄다. 패키지에 실리는 `pim-guardian-runbook.md`도 바뀌었다.
-- gstApp(`973b1d7`), `max9296.ko`(`172a76a`), `hantro_vc8000e_ext.ko`(`c37edf1`), GStreamer 교체본은 1.0.0.1 과
+- gstApp(`973b1d7`), `max9296.ko`(`2147d32`), `hantro_vc8000e_ext.ko`(`c37edf1`), GStreamer 교체본은 1.0.0.1 과
   같다.
 
 ## 최신 변경사항 (2026-11-15) — 1.0.0.1 / 최종 경로 정체 감시가 실제로 판정한다 (이슈 #247·#249, PR #248)
@@ -554,7 +559,7 @@
     (stall_cnt=1)`과 `gstapp_restart` 요청이 나왔고 주입이 끝난 뒤 `OK`로 돌아왔다. `module_reload`와
     `reboot_fallback` 단계는 자동 시험(`test/camera_health/final_stall_watch_test.sh`)으로만 확인했다.
   - 세션 파일을 쓰지 않는 앱 구성에서는 감시가 걸리지 않는다.
-- gstApp(`973b1d7`), `max9296.ko`(`172a76a`), `hantro_vc8000e_ext.ko`(`c37edf1`), GStreamer 교체본은 1.0.0.0 과
+- gstApp(`973b1d7`), `max9296.ko`(`2147d32`), `hantro_vc8000e_ext.ko`(`c37edf1`), GStreamer 교체본은 1.0.0.0 과
   같다.
 
 ## 최신 변경사항 (2026-11-13) — 1.0.0.0 / 릴리스 버전을 올리고 기본 해상도를 되돌린다 (이슈 #238·#241, PR #239)
@@ -571,7 +576,7 @@
   - ord 가 패키지 버전을 `dpkg -s pim-mp`로 읽는다(GitLab ord `87976ac` 반영, PR #227).
   - pimwebserver 설치 단계를 `upgrade_file/setup.sh`로 옮겼다(GitLab `78b11cc`와 같게, `331a96e`).
   - `control` 변경 이력에 `0.6.3.3` 줄을 더했다(`cddd704`).
-- gstApp(`973b1d7`), `max9296.ko`(`172a76a`), `hantro_vc8000e_ext.ko`(`c37edf1`), GStreamer 교체본은 camera19 와
+- gstApp(`973b1d7`), `max9296.ko`(`2147d32`), `hantro_vc8000e_ext.ko`(`c37edf1`), GStreamer 교체본은 camera19 와
   같다.
 
 ## 최신 변경사항 (2026-10-24) — camera19 / 한 CSI 기동 실패 때 나머지로 녹화하고 module_reload 로 복구 (gstApp #141·#145, 이슈 #223, PR #224)
@@ -599,9 +604,9 @@
 - gstApp 바이너리는 `973b1d7` clean 빌드다. 2026-10-24 .6 검증에 쓴 `fb4d3e8` 빌드와 바이트 단위로 같다
   (md5 `7b665488…`). 둘 사이의 커밋 `0ce22c1` 은 시험만 바꾼다.
 - imx-gst(`libgstmultifile.so` `ed36938`, `libgstrtspserver` `5ea8b13`)·imx-vpu(`libgstvpu.so` `d61eaf9`, `libfslvpuwrap`
-  `1f55ed4`)·imx-hantro(`c37edf1`)·`max9296.ko`(`172a76a`)는 camera18 과 같다.
+  `1f55ed4`)·imx-hantro(`c37edf1`)·`max9296.ko`(`2147d32`)는 camera18 과 같다.
   - 2026-10-24 원격 master 헤드는 imx-gst `ed36938`, imx-vpu `d61eaf9`, imx-hantro `c37edf1` 이다.
-  - max9296 `43b14c3` 은 `172a76a` 와 소스 차이가 없다.
+  - max9296 `63719dc` 은 `2147d32` 와 소스 차이가 없다.
 - 알려진 문제: 냉각이 없는 보드에서는 AP1302 cold start 가 자주 실패한다(max9296 #118). 이번 릴리스는 그때
   정상 CSI 로 녹화를 이어 가고 복구를 앞당길 뿐, 실패 자체를 없애지는 않는다.
 - 설치 뒤 재부팅한다(camera16 과 같다).
@@ -623,7 +628,7 @@
 - C5(#216)는 지금대로 둔다. camera17 .6 에서 조치 뒤 시작 마커까지 걸린 시간을 쟀다. gstapp_restart 는
   5~6초, module_reload 는 18초였다(표본 5개, no start marker 0건). 둘 다 rst_time 25/35초 안이다.
 - gstApp(`bfb3af7`)·imx-gst(`libgstmultifile.so` `ed36938`, `libgstrtspserver` `5ea8b13`)·imx-vpu(`libgstvpu.so`
-  `d61eaf9`, `libfslvpuwrap` `1f55ed4`)·imx-hantro(`c37edf1`)·`max9296.ko`(`172a76a`)는 camera17 과 같다. 각 저장소의
+  `d61eaf9`, `libfslvpuwrap` `1f55ed4`)·imx-hantro(`c37edf1`)·`max9296.ko`(`2147d32`)는 camera17 과 같다. 각 저장소의
   `git ls-remote` 헤드(2026-10-21)가 camera17 때 확인한 커밋과 같다.
 - 설치 뒤 재부팅한다(camera16 과 같다).
 
@@ -653,9 +658,9 @@
   `/tmp/cam_state/last_init_ts`·`last_start_ts` 는 더 만들지 않고 guardian 상태 보고는 여전히 0 을 낸다. 쿨다운이
   원래 막으려던 두 창은 #216 에서 다룬다.
 - gstApp(`bfb3af7`)·imx-gst(`libgstmultifile.so` `ed36938`, `libgstrtspserver` `5ea8b13`)·imx-vpu(`libgstvpu.so`
-  `d61eaf9`, `libfslvpuwrap` `1f55ed4`)·imx-hantro(`c37edf1`)·`max9296.ko`(`172a76a`)는 그대로다. 각 저장소 최신
+  `d61eaf9`, `libfslvpuwrap` `1f55ed4`)·imx-hantro(`c37edf1`)·`max9296.ko`(`2147d32`)는 그대로다. 각 저장소 최신
   소스의 빌드다(2026-10-21 확인: 로컬 HEAD = `git ls-remote` 헤드, imx-gst `gst-rtsp-server/` 는 `5ea8b13`→`ed36938`
-  변경 없음, imx-vpu `imx-vpuwrap/` 는 `1f55ed4`→`d61eaf9` 변경 없음, max9296 의 `172a76a` 뒤 커밋은 문서·증적뿐).
+  변경 없음, imx-vpu `imx-vpuwrap/` 는 `1f55ed4`→`d61eaf9` 변경 없음, max9296 의 `2147d32` 뒤 커밋은 문서·증적뿐).
 - 설치 뒤 재부팅한다(camera16 과 같다).
 
 ## 최신 변경사항 (2026-10-20) — camera16 / gstApp 종료 마지막 조각·저널 사본 끝부분·재기동 직후 파일 검사 (이슈 #205·#190, gstApp #142, PR #207·#208)
@@ -677,8 +682,8 @@
   `cam_start_gstapp` 이 앱을 띄우기 전에 세션 파일을 비운다. .4 에서 cam-operate 시작 +26초의 거짓
   `gstapp_restart` 가 사라졌고, 녹화 시작이 +43.4초에서 +34.9초로 당겨졌다.
 - imx-gst(`libgstmultifile.so` `ed36938`, `libgstrtspserver` `5ea8b13`)·imx-vpu(`d61eaf9`)·
-  imx-hantro(`c37edf1`)·`max9296.ko`(`172a76a`)는 그대로다. 각 저장소 최신 소스의 빌드다(2026-10-20 fetch 뒤
-  확인: imx-gst `gst-rtsp-server/` 는 `5ea8b13`→`ed36938` 변경 없음, max9296 의 `172a76a` 뒤 커밋은 문서뿐).
+  imx-hantro(`c37edf1`)·`max9296.ko`(`2147d32`)는 그대로다. 각 저장소 최신 소스의 빌드다(2026-10-20 fetch 뒤
+  확인: imx-gst `gst-rtsp-server/` 는 `5ea8b13`→`ed36938` 변경 없음, max9296 의 `2147d32` 뒤 커밋은 문서뿐).
 - 설치 뒤 재부팅한다(camera15 와 같다).
 
 ## 최신 변경사항 (2026-10-19) — camera15 / VPU 모듈·gst-rtsp-server·splitmuxsink·VPU 플러그인 upstream 수정 (PR #202~#204, imx-hantro #1, imx-gst #1·#2, imx-vpu #47)
@@ -702,7 +707,7 @@
   (MMFMWK-9055)을 백포트한 imx-vpu `d61eaf9` 로 다시 빌드했다. 플러그인이 GObject 가 아닌 포인터를
   `GST_DEBUG_OBJECT` 에 넘겨, GStreamer 디버그 수준 5 이상에서 vpuenc 시작 시 SIGSEGV 가 났다. 디버그
   로그를 쓰지 않으면 동작 변화는 없다. `libfslvpuwrap` 은 그대로다(`1f55ed4` 뒤 wrapper 소스 변경 없음).
-- `gstApp`(`41b02dd`)·`max9296.ko`(`172a76a`)는 그대로다.
+- `gstApp`(`41b02dd`)·`max9296.ko`(`2147d32`)는 그대로다.
 - 설치 뒤 재부팅한다. VPU 모듈 전환은 부팅 때 일어난다(camera14 와 같다). 패키지를 지우거나 camera14 로
   되돌리면 순정 gst-rtsp-server·multifile 플러그인으로 돌아간다.
 
@@ -718,7 +723,7 @@
   `/run/pim-vpu-driver.lock` 을 다른 실행이 쥐고 있으면 건너뛴다. 전환이 시간 초과되거나 인코더가
   드라이버 없이 남으면 `ExecStopPost=vpu_driver_swap.sh --recover` 가 내장 드라이버로 되돌리고,
   되돌리기까지 실패하면 유닛이 실패로 끝난다. `docs/imx-hantro/build-deploy.md` 참조.
-- **max9296 `172a76a`**(max9296 PR #112·#116): FSYNC 상태를 펄스 잠금 안에서 기록해 정지한 스트림이
+- **max9296 `2147d32`**(max9296 PR #112·#116): FSYNC 상태를 펄스 잠금 안에서 기록해 정지한 스트림이
   RUNNING 으로 되살아나지 않는다(#111). 콜드 초기화가 AP1302 기동을 ISP 마다 R0x2000 으로 다운로드
   전·뒤·설정 뒤에 확인하고, 기동하지 않은 ISP 가 있으면 prepare 를 0 이 아닌 errno 로 실패시킨다
   (#110, 이전에는 출력만 0 이고 성공 보고). 커널 로그 `AP1302 boot check failed`/`boot check passed`
@@ -852,7 +857,7 @@
   `aee7782` 이후의 `dist/` 변경 95커밋을 같은 문자열로 담고 있었고 그 안에
   드라이버 교체와 postinst 동작 변경이 들어 있다. 설치본을 `dpkg -l`로 구분할
   수 없는 상태였으므로 버전을 분리했다.
-- MAX9296 드라이버를 source `0df95e9` 빌드로 갱신했다(srcversion
+- MAX9296 드라이버를 source `1ea1d16` 빌드로 갱신했다(srcversion
   `7F99CB433CAC065390A1E71`). 전원이 꺼진 부품에 prepare 를 시도하면 첫 i2c
   쓰기 전에 `-ENODEV`로 거부한다. 한쪽만 unbind 후 bind 하는 복구 경로가
   거부되고, 지원되는 복구 경로는 모듈 전체 재적재 또는 `cam-operate.service`
