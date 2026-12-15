@@ -98,7 +98,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - prepare 가 벤더 ISI capture 드라이버의 반환되지 않는 V4L2 전원 참조를 lease 로
-  인수 (`0608424`). `imx8-isi-cap.c` 는 `s_power(1)` 만 호출하고 해제 경로가
+  인수 (`0b82622`). `imx8-isi-cap.c` 는 `s_power(1)` 만 호출하고 해제 경로가
   `s_stream(0)` 까지만 가서 `power_count` 가 단조 증가한다. 그래서 첫 카메라 기동
   이후의 모든 prepare 가 `-EBUSY` 로 막혔고 rebind 나 재부팅 외에 회복 경로가
   없었다. 실측: `s_power(1)` 14회 / `s_power(0)` 0회.
@@ -136,23 +136,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - dual-wide 공유 stream domain, 독립적인 MAX9295/AP1302 remote probe branch,
   SER 귀속 불가 및 Sensor/ISP stall 모호성에 대한 단위 테스트
 - 병렬 prepare ABI: prepare 를 stream commit 에서 분리하고 lease/epoch 게이트를
-  추가 (`482795c`, `77bb9dc`, `2118a05`)
+  추가 (`3c51917`, `780f4e5`, `c0106ed`)
 
 ### Changed
 - sysfs attribute 생성 실패 시 이미 생성한 attribute를 역순으로 회수
 - 드라이버 버전 2.3 → 2.4
 
 ### Fixed
-- rebind 를 가로질러 공유 reset 을 보존 (`8a142a4`)
-- detach 이후 peer worker 복구, 비대칭 peer 를 remove 시 분리 (`02c014a`, `ab6aaa1`)
-- 공유 FSYNC 계약 강제 (`6495f43`)
-- probe 실패 경로에서 리소스를 안전하게 되감기 (`2106d91`)
-- 전원 시퀀스 refcount 일원화 및 FSYNC/enable 게이트 정정 (`d8ec2e1`)
-- 단일 채널 모드에서 시리얼라이저 주소를 0x40 으로 고정 (`3d238c6`)
-- 단일 채널에서 CH1 MCP4018 컨트롤을 활성 채널로 게이트 (`dc8350b`)
-- 카메라 pinctrl 그룹을 실제 사용 핀에 정합 (dts) (`5ae703f`)
+- rebind 를 가로질러 공유 reset 을 보존 (`eb07868`)
+- detach 이후 peer worker 복구, 비대칭 peer 를 remove 시 분리 (`4d6b193`, `a4e30b9`)
+- 공유 FSYNC 계약 강제 (`a0b8f0f`)
+- probe 실패 경로에서 리소스를 안전하게 되감기 (`da82c89`)
+- 전원 시퀀스 refcount 일원화 및 FSYNC/enable 게이트 정정 (`f521334`)
+- 단일 채널 모드에서 시리얼라이저 주소를 0x40 으로 고정 (`6b6b6cf`)
+- 단일 채널에서 CH1 MCP4018 컨트롤을 활성 채널로 게이트 (`2ea5eb6`)
+- 카메라 pinctrl 그룹을 실제 사용 핀에 정합 (dts) (`f20e2ee`)
 - 조용히 실패하던 I2C/DMA 경로에 로그 추가, 저수준 로그 줄바꿈 누락 수정
-  (`1d82fbd`, `3b1692e`)
+  (`d9bcef8`, `918b0d1`)
 
 ### Safety
 - health read는 reset, power toggle, register write, module reload를 수행하지 않음
@@ -163,9 +163,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [2.3] - 2026-04-27
 
 ### Changed
-- 채널 설정 로그를 구조화하고 저수준 write 성공/실패 로그를 정리 (`25388f3`)
-- I2C/DMA/MCP4018 저수준 로그에 `chN` 접두사 추가 (`6c7ce37`)
-- 버전 번호: 2.1 → 2.3 (`fb00849`)
+- 채널 설정 로그를 구조화하고 저수준 write 성공/실패 로그를 정리 (`d1afa9a`)
+- I2C/DMA/MCP4018 저수준 로그에 `chN` 접두사 추가 (`c269147`)
+- 버전 번호: 2.1 → 2.3 (`57127c0`)
 
 ### Notes
 - **2.2 는 존재하지 않는다.** 상위 저장소에 `SW_VERSION "2.2"` 를 도입한 커밋이

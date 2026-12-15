@@ -22,7 +22,7 @@
 - max9296 2.11: SHA-256
   `8bffdef309bc3ff4dea5bb7e1df8b6eca3558cca53ed549553c5711caa3fd888`
 - srcversion: `FA657080406DAF10D6903F7`
-- source commit: `9cb6c82`
+- source commit: `1ccce54`
 - gstApp: SHA-256
   `7e47b6210cd72dfea1d8cc51a0f1713410b201466254fad983c0a87c7362513e`,
   source commit `54acf75`
@@ -56,7 +56,7 @@
 - max9296 2.10: SHA-256
   `7a5e0a330b6992c1d10731d1ba02f415cea6e2c428feb5de76625f0b4d066241`
 - srcversion: `8EBDAFE29DF1EA7734A71CB`
-- source commit: `e871ed1`
+- source commit: `482fdcd`
 - target package: `pim-mp 0.6.3+jhw.camera3`; ch0/ch1 CSI `113.3/113.1` FPS,
   strict 118.8 FPS 기준 미달, transport error 0, 최종 30 FPS 회귀 PASS
 

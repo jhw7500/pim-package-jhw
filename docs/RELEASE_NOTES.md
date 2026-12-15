@@ -10,7 +10,7 @@
   the product auto exposure (fixed exposure, automatic gain) ran on the firmware default exposure
   instead of the configured `exp_time`. Four-channel 720p delivers up to 100 fps (measured
   2026-12-14), but the driver's mode maximum was 60, so requests above it were in the warning range.
-- **max9296 `9dbc648`** (was `33fe190`). Two source changes: jhw7500/max9296#132 (issue #124) and
+- **max9296 `8b36f5b`** (was `ede6312`). Two source changes: jhw7500/max9296#132 (issue #124) and
   #134 (issue #133). #124: the settings replay at prepare and STREAMON writes the exposure seed
   above 30 fps with auto or manual exposure, and writes the shared `exp_time` capped at 80% of the
   frame period (120 fps 6667, 60 fps 13333, 50 fps 16000 us). When it caps, the kernel log has one
@@ -132,7 +132,7 @@
 - **Why.** This release packages the configuration that carried 4-channel FHD 50 within spec
   (deserializer CSI output 1000, receivers at 266 MHz, hs-settle 40, ISI panic interrupts off).
   Stage 2 (the A1 path in gstApp) is added on top of it separately.
-- **max9296 `33fe190`** (was `2ef82e5`). Three source changes. #120 drives the FSYNC pulses on an
+- **max9296 `ede6312`** (was `647b6f8`). Three source changes. #120 drives the FSYNC pulses on an
   absolute time grid at real-time priority (`fsync_grid`, default 1) and writes the AP1302
   trigger mismatch limits as 0 in every mode (`trigger_no_skip`, default 1). #126 adds the
   `csi_rate` parameter (10 sets the deserializer CSI output to 1000 Mbps per lane and writes
@@ -169,13 +169,13 @@
   `test/camera_health/systemd_recovery_contract_test.py`.
 - **Installation check** (one development board. Its U-Boot reads `imx8mp-evk-test.dtb`, so
   after installation the package's `imx8mp-evk.dtb` was copied to that name before booting).
-  - From 1.0.0.11 to the first build (max9296 `42d41a7`): `dpkg -i` exited 0, `dpkg --audit`
+  - From 1.0.0.11 to the first build (max9296 `f6b65af`): `dpkg -i` exited 0, `dpkg --audit`
     printed nothing and the external ISI load test passed. The module went to
     `/lib/modules/<kernel>/extra/`, and the option file and the 450c firmware were installed. After a reboot both ISIs were bound to `mxc-isi-ext`, both receivers had
     hs-settle 40 and the 450c firmware was loaded. In the board's own configuration (ch1 and ch3
     at 1920×1080 15 fps, one camera per deserializer) the ISI interrupt count stayed at 0. This
     is the defect #128 fixes.
-  - The rebuild with `33fe190` (`pim-mp-1.0.0.12.deb` built from the tree of commit `6e5acac`
+  - The rebuild with `ede6312` (`pim-mp-1.0.0.12.deb` built from the tree of commit `6e5acac`
     with `./docker/build.sh`, sha256 `ef2ba53694dd…`; of 322 files only
     `opt/pim/driver/max9296.ko` differs from the first build) was installed over the first
     build: exit code 0, no `dpkg --audit` output, load test passed. After a reboot the board's
@@ -213,7 +213,7 @@
 - The change history in `DEBIAN/control` has a `1.0.0.11` line.
 - **Why.** `build.sh` installs `docs/max9296/V4L2_CTRL_GUIDE.md` in `/opt/pim/docs/`. The file
   was not updated in 1.0.0.9 or 1.0.0.10, and four passages disagreed with the driver that
-  1.0.0.10 ships (max9296 `2ef82e5`). The table in section 1.1 had the column "driver request
+  1.0.0.10 ships (max9296 `647b6f8`). The table in section 1.1 had the column "driver request
   limit" and gave 30 for 1280×720 (the driver's mode table says 60). Section 3.3 said that an
   fps the mode does not allow is still refused with `-EINVAL`, and section 3.6 said
   "1920x1080, 1280x720: up to 30 FPS". Section 5.0, which exists only in the package copy, said
@@ -253,10 +253,10 @@
   120 fps (sum 480) therefore did not start. The sensor (AR0234) rating, 120 fps, is now the
   per-channel limit, and the driver is the only place that decides it.
 - **What changed.**
-  - `max9296.ko`: build of max9296 `2ef82e5`. A request above the mode table's maximum fps is
+  - `max9296.ko`: build of max9296 `647b6f8`. A request above the mode table's maximum fps is
     accepted up to 120 with a kernel warning (`over mode max`). 0 and 121 or more are refused
     with `-EINVAL` by the prepare request, the frame-interval set and the format set. The only
-    commits that changed driver source since the previous build (`172a76a`) are the three of
+    commits that changed driver source since the previous build (`2147d32`) are the three of
     this change.
   - `gstApp`: build of gstApp `a6701b5`. The fps sum budget and the per-resolution channel
     limit are removed. An unsupported resolution, an fps of 0, and different fps on the two CSI
@@ -281,7 +281,7 @@
   `cam_fps_stack.sh` only uses the configured fps to judge a measurement.
 - **Test** (host).
   - Build check: with clean sources at the same path as the previous builds, `./make-for-imx8`
-    built `172a76a` and `1a07588` with the same sha256 as the previous builds. `2ef82e5` and
+    built `2147d32` and `1a07588` with the same sha256 as the previous builds. `647b6f8` and
     `a6701b5` were built the same way and shipped. No errors; the warning counts equal those of
     the reference builds (15 for the driver, 8 for gstApp).
   - `python3 tools/verify_binaries.py --strict`: every entry matches the manifest.
@@ -640,7 +640,7 @@
   - Direct YUV (section 8), capture only, 1920x1080 10 fps, four channels: with `subsampling`
     420, `direct_yuv` `false` 157.9% and 157.3%, `true` 142.8% and 142.9% (two runs each); with
     444 requested, `false` 245.5% (stored as 4:4:4) and `true` 175.6% (stored as 4:2:2).
-- Apart from gstApp, `max9296.ko` (`172a76a`), `hantro_vc8000e_ext.ko` (`c37edf1`) and the
+- Apart from gstApp, `max9296.ko` (`2147d32`), `hantro_vc8000e_ext.ko` (`c37edf1`) and the
   GStreamer replacement libraries are the same as in 1.0.0.4. The ord, vcm and vsd sources
   did not change either.
 
@@ -659,7 +659,7 @@
     initialised) writes `false`. `state` and `streak` return to `healthy` and 0 in the same cycle.
   - Monitoring and recovery behaviour is unchanged. The only function in the package that reads
     the flag is `cam_has_channel_error` in `lib/cam_state.sh`, and it has no caller in the package.
-- gstApp (`973b1d7`), `max9296.ko` (`172a76a`), `hantro_vc8000e_ext.ko` (`c37edf1`) and the
+- gstApp (`973b1d7`), `max9296.ko` (`2147d32`), `hantro_vc8000e_ext.ko` (`c37edf1`) and the
   GStreamer replacement libraries are the same as in 1.0.0.3. The ord, vcm and vsd sources
   did not change either.
 
@@ -720,7 +720,7 @@
 - **Packaged documents**. The ladder steps in `pim-guardian-runbook.md` and
   `test_final_stall_scenarios.md` follow the new table. `camera-startup-timing.md` and
   `V4L2_CTRL_GUIDE.md` replace internal identifiers with plain descriptions (PRs #255, #258).
-- gstApp (`973b1d7`), `max9296.ko` (`172a76a`), `hantro_vc8000e_ext.ko` (`c37edf1`) and the
+- gstApp (`973b1d7`), `max9296.ko` (`2147d32`), `hantro_vc8000e_ext.ko` (`c37edf1`) and the
   GStreamer replacement libraries are the same as in 1.0.0.2. The ord, vcm and vsd sources
   did not change either.
 
@@ -748,7 +748,7 @@
   ladder steps after old scripts (`kill_test.sh`, `init_cam.sh`); they now use the request
   names (`gstapp_restart`, `module_reload`, `reboot_fallback`) and the code thresholds. The
   packaged `pim-guardian-runbook.md` changed too.
-- gstApp (`973b1d7`), `max9296.ko` (`172a76a`), `hantro_vc8000e_ext.ko` (`c37edf1`) and
+- gstApp (`973b1d7`), `max9296.ko` (`2147d32`), `hantro_vc8000e_ext.ko` (`c37edf1`) and
   the GStreamer replacement libraries are the same as in 1.0.0.1.
 
 ## Unreleased (2026-11-15)
@@ -782,7 +782,7 @@
     ended. The `module_reload` and `reboot_fallback` steps were checked only by the
     automated test (`test/camera_health/final_stall_watch_test.sh`).
   - With an app configuration that does not write the session file the watch is not armed.
-- gstApp (`973b1d7`), `max9296.ko` (`172a76a`), `hantro_vc8000e_ext.ko` (`c37edf1`) and
+- gstApp (`973b1d7`), `max9296.ko` (`2147d32`), `hantro_vc8000e_ext.ko` (`c37edf1`) and
   the GStreamer replacement libraries are the same as in 1.0.0.0.
 
 ## Unreleased (2026-11-13)
@@ -803,7 +803,7 @@
   - pimwebserver installation moved into `upgrade_file/setup.sh`, as in GitLab `78b11cc`
     (`331a96e`).
   - `control` gained the `0.6.3.3` history line (`cddd704`).
-- gstApp (`973b1d7`), `max9296.ko` (`172a76a`), `hantro_vc8000e_ext.ko` (`c37edf1`) and
+- gstApp (`973b1d7`), `max9296.ko` (`2147d32`), `hantro_vc8000e_ext.ko` (`c37edf1`) and
   the GStreamer replacement libraries are the same as in camera19.
 
 ## Unreleased (2026-10-24)
@@ -844,10 +844,10 @@
   `7b665488…`). `0ce22c1`, the one commit between them, changes tests only.
 - imx-gst (`libgstmultifile.so` `ed36938`, `libgstrtspserver` `5ea8b13`), imx-vpu
   (`libgstvpu.so` `d61eaf9`, `libfslvpuwrap` `1f55ed4`), imx-hantro (`c37edf1`) and
-  `max9296.ko` (`172a76a`) are unchanged from camera18:
+  `max9296.ko` (`2147d32`) are unchanged from camera18:
   - The remote master heads on 2026-10-24 are imx-gst `ed36938`, imx-vpu
     `d61eaf9` and imx-hantro `c37edf1`.
-  - max9296 `43b14c3` has no source change from `172a76a`.
+  - max9296 `63719dc` has no source change from `2147d32`.
 - Known issue: on a board without cooling, AP1302 cold starts fail often
   (max9296 #118). This release keeps recording on the healthy CSI in that case and
   shortens the recovery. It does not remove the failures.
@@ -878,7 +878,7 @@
   marker"). Both are inside rst_time 25/35 s.
 - gstApp (`bfb3af7`), imx-gst (`libgstmultifile.so` `ed36938`, `libgstrtspserver`
   `5ea8b13`), imx-vpu (`libgstvpu.so` `d61eaf9`, `libfslvpuwrap` `1f55ed4`),
-  imx-hantro (`c37edf1`) and `max9296.ko` (`172a76a`) are unchanged from camera17.
+  imx-hantro (`c37edf1`) and `max9296.ko` (`2147d32`) are unchanged from camera17.
   Each repository's `git ls-remote` head on 2026-10-21 equals the commit checked
   for camera17.
 - Reboot after installing (same as camera16).
@@ -924,11 +924,11 @@
   shows 0. The two windows the cooldown was meant to cover are tracked in #216.
 - gstApp (`bfb3af7`), imx-gst (`libgstmultifile.so` `ed36938`, `libgstrtspserver`
   `5ea8b13`), imx-vpu (`libgstvpu.so` `d61eaf9`, `libfslvpuwrap` `1f55ed4`),
-  imx-hantro (`c37edf1`) and `max9296.ko` (`172a76a`) are unchanged. Each is built
+  imx-hantro (`c37edf1`) and `max9296.ko` (`2147d32`) are unchanged. Each is built
   from its repository's latest source (checked 2026-10-21: local HEAD equals the
   `git ls-remote` head; imx-gst `gst-rtsp-server/` has no change from `5ea8b13` to
   `ed36938`, imx-vpu `imx-vpuwrap/` has no change from `1f55ed4` to `d61eaf9`, and
-  max9296 commits after `172a76a` change documents and artifacts only).
+  max9296 commits after `2147d32` change documents and artifacts only).
 - Reboot after installing (same as camera16).
 
 ## Unreleased (2026-10-20)
@@ -960,10 +960,10 @@
   .4 this removed the false `gstapp_restart` at about +26 s after cam-operate
   start; recording started at +34.9 s instead of +43.4 s.
 - imx-gst (`libgstmultifile.so` `ed36938`, `libgstrtspserver` `5ea8b13`), imx-vpu
-  (`d61eaf9`), imx-hantro (`c37edf1`) and `max9296.ko` (`172a76a`) are unchanged.
+  (`d61eaf9`), imx-hantro (`c37edf1`) and `max9296.ko` (`2147d32`) are unchanged.
   They are already built from the latest source of their repositories (checked
   2026-10-20 after fetch: imx-gst `gst-rtsp-server/` has no change from `5ea8b13`
-  to `ed36938`, and max9296 commits after `172a76a` change documents only).
+  to `ed36938`, and max9296 commits after `2147d32` change documents only).
 - Reboot after installing (same as camera15).
 
 ## Unreleased (2026-10-19)
@@ -996,7 +996,7 @@
   non-GObject pointer to `GST_DEBUG_OBJECT`, so with GStreamer debug level 5 or
   higher vpuenc crashed (SIGSEGV) at start. Without debug logging nothing changes.
   `libfslvpuwrap` is unchanged (no wrapper source change since `1f55ed4`).
-- `gstApp` (`41b02dd`) and `max9296.ko` (`172a76a`) are unchanged.
+- `gstApp` (`41b02dd`) and `max9296.ko` (`2147d32`) are unchanged.
 - Reboot after installing: the VPU module swap happens at boot (same install note
   as camera14). Removing the package or going back to camera14 returns to the
   stock gst-rtsp-server and multifile plugin.
@@ -1018,7 +1018,7 @@
   encoder unbound, `ExecStopPost=vpu_driver_swap.sh --recover` rebinds the
   built-in driver; a failed restore makes the unit fail. See
   `docs/imx-hantro/build-deploy.md`.
-- **max9296 `172a76a`** (max9296 PRs #112, #116): FSYNC state is recorded under the
+- **max9296 `2147d32`** (max9296 PRs #112, #116): FSYNC state is recorded under the
   pulse lock, so a stopped stream no longer comes back as RUNNING (#111). Cold init
   checks each AP1302 boot (R0x2000 before download, after download and after
   config) and fails prepare with a nonzero errno when an ISP did not boot (#110);
@@ -1174,7 +1174,7 @@
   commits since `aee7782` (2026-09-09), including a driver replacement and
   postinst behaviour changes, so materially different payloads shared one
   version string and `dpkg -l` could not tell them apart.
-- The MAX9296 driver is the `0df95e9` build (srcversion
+- The MAX9296 driver is the `1ea1d16` build (srcversion
   `7F99CB433CAC065390A1E71`). `prepare` against a powered-down part is rejected
   with `-ENODEV` before the first i2c write, so single-side unbind/bind recovery
   is refused; a full module reload or a `cam-operate.service` restart remains
@@ -1228,7 +1228,7 @@
   반영했다.
 - malformed edgeconf 배열은 기동 시 명시적으로 거부한다. 정상 배열과 기존
   MAX9296 640x360/crop/zoom/노출 제어 계약은 유지한다.
-- MAX9296 모듈은 camera5와 동일한 검증본 2.11(`9cb6c82`)을 유지한다.
+- MAX9296 모듈은 camera5와 동일한 검증본 2.11(`1ccce54`)을 유지한다.
 
 ### MAX9296 2.11 고속 수동 노출
 
