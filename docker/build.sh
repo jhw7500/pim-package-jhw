@@ -119,6 +119,7 @@ docker run --rm \
     -w /workspace \
     -e MAKEFLAGS="-j1" \
     -e PIM_VERIFY_BINARIES="${PIM_VERIFY_BINARIES:-warn}" \
+    -e PIM_PACKAGE_PROFILE \
     -e PIM_GLIBC_GATE \
     -e PIM_MAX_GLIBC \
     ${IMAGE_NAME} \

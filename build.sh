@@ -89,6 +89,11 @@ fi
 
 # Target module (empty = all)
 TARGET_MODULE="$1"
+case "${PIM_PACKAGE_PROFILE:-default}" in
+    default) ;;
+    manual-upgrade) [[ -z "$TARGET_MODULE" ]] || { echo "manual-upgrade requires a full build" >&2; exit 1; } ;;
+    *) echo "Unknown PIM_PACKAGE_PROFILE" >&2; exit 1 ;;
+esac
 
 # 이 패키지 없이는 .deb 가 성립하지 않는 모듈. 나머지는 GitLab 전체 체크아웃에만 있다.
 REQUIRED_MODULES="ord vsd vcm"
@@ -412,6 +417,12 @@ echo version:$version
 # .gitignore does not apply to dpkg, so .omc/.bkit/__pycache__ under dist/
 # get copied into release/ and shipped inside the .deb.
 find ${BASEDIR}/release/pim \( -name '.omc' -o -name '.bkit' -o -name '__pycache__' -o -name '.serena' -o -name '.vscode' \) -prune -exec rm -rf {} + 2>/dev/null
+
+# 기본 ZIP/TAR 설치기는 SSH 패키지와 부트 파일까지 바꾸므로 수동 DEB와 분리한다.
+if [[ ${PIM_PACKAGE_PROFILE:-} == manual-upgrade ]]; then
+    run_binary_verification || exit $?
+    exec bash "$BASEDIR/tools/manual-upgrade/build.sh"
+fi
 
 dpkg -b pim
 #dpkg-deb --build pim

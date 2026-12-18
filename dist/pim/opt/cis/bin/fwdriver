@@ -2,10 +2,11 @@
 
 start() {
     local board=""
-    python3 /opt/cis/bin/auto_fwupgrade.py > /dev/null 2> /dev/null
-    
-    python3 /opt/cis/bin/init.py > /dev/null 2> /dev/null
-    python3 /opt/cis/bin/update_network.py > /dev/null 2> /dev/null
+    if [[ ! -e /opt/pim/etc/manual-upgrade.sha256 ]]; then
+        python3 /opt/cis/bin/auto_fwupgrade.py > /dev/null 2> /dev/null
+        python3 /opt/cis/bin/init.py > /dev/null 2> /dev/null
+        python3 /opt/cis/bin/update_network.py > /dev/null 2> /dev/null
+    fi
 
     board=$(awk -F'"' '/daughterboard_type/ {print $4}' /etc/cts/model_info.json)
     if [ "${board}" != "none" ]; then
@@ -26,26 +27,24 @@ logclear() {
 }
 
 upgrade() {
-    if [ -d $1 ]
-    then
-        # folder
-        $1/setup.sh
-    elif [ -f $1 ]
-    then
-        name=`basename $1`
-        file_extension="${name##*.}"
-        if [ "$file_extension" == "zip" -o "$file_extension" == "tar" -o "$file_extension" == "deb" ]; then
-            python3 /opt/cis/bin/auto_fwupgrade.py "$1"
-            ret=$?
-            if [ $ret -ne 0 ]; then
-                echo "ERROR:upgrade fail"
-            fi
-        else
-            echo "ERROR:bad upgrade file"
-        fi
-    else
-        echo "ERROR:file not found"
+    if [[ $# -ne 1 || "$1" == --boot || -L "$1" ]]; then
+        echo "ERROR: expected one update file or directory"
+        return 1
     fi
+    local rc
+    if [[ -d "$1" && -f "$1/setup.sh" && -x "$1/setup.sh" && ! -L "$1/setup.sh" ]]; then
+        "$1/setup.sh"
+    elif [[ -f "$1" && ( "$1" == *.deb || "$1" == *.zip || "$1" == *.tar ) ]]; then
+        python3 /opt/cis/bin/auto_fwupgrade.py "$1"
+    else
+        echo "ERROR: invalid update input"
+        return 1
+    fi || {
+        rc=$?
+        # 구 VSD는 표준 출력의 행 시작에서만 오류를 읽는다.
+        printf '\nERROR:upgrade fail\n'
+        return "$rc"
+    }
 }
 
 set_antenna() {
@@ -191,7 +190,7 @@ fn_help() {
 
 case $1 in
     start|stop|status|log|logclear) $1;;
-    upgrade) upgrade $2;;
+    upgrade) shift; upgrade "$@";;
     set_antenna) set_antenna $2;;
     restart) stop; start;;
     "--help"|"-h") fn_help;;

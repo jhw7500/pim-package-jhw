@@ -1,0 +1,15 @@
+#!/bin/bash
+set -eu
+
+case "${1:-}" in
+    abort-upgrade|abort-remove|abort-deconfigure) exit 0 ;;
+    configure) ;;
+    *) exit 1 ;;
+esac
+case "${2:-}" in
+    1.0.0.14|1.0.0.14+wdt4) ;;
+    *) exit 1 ;;
+esac
+cd /
+sha256sum -c /opt/pim/etc/manual-upgrade.sha256
+sync

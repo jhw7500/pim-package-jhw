@@ -40,36 +40,33 @@ int App::Run(void) {
 
 int App::WaitCommand(void) {
     int f;
-    int len;
     char buffer[4096];
     const char* fifoname = config_.vsd_pipe_.c_str();
     printf("Fifoname : %s\n", fifoname);
-#if 0
-    unlink(fifoname);
-    if(mkfifo(fifoname, 0666) == -1) {
-        std::cout << "mkfifo fail" << std::endl;
-        return ;
-    }
-#endif
-    f = open(fifoname, O_RDWR);
+    // rc.local은 부팅 때만 실행된다. quit으로 지운 일반 파일도 재기동 때 준비한다.
+    f = open(fifoname, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0644);
     if(f < 0) {
         int open_errno = errno;
         __LOG(LOG_ALERT, "[SYS][%s:%d] cannot open command pipe %s - %s",
               _FILE_, __LINE__, fifoname, strerror(open_errno));
         return EXIT_FAILURE;
-    }    
-    while(1) {
+    }
+    while (true) {
         usleep(100000);
-        len = read(f, buffer, 4096);
-        if(len > 0) {
-            buffer[len] = 0;
-            std::cout << "recv : " << buffer << std::endl;
-            if(std::strcmp(buffer, "quit\n") == 0) {
-                break;
-            }
-        } else {
-        }        
-    }    
+        const ssize_t len = read(f, buffer, sizeof(buffer));
+        if (len < 0) {
+            if (errno == EINTR) continue;
+            const int read_errno = errno;
+            __LOG(LOG_ALERT, "[SYS][%s:%d] cannot read command pipe %s - %s",
+                  _FILE_, __LINE__, fifoname, strerror(read_errno));
+            close(f);
+            return EXIT_FAILURE;
+        }
+        if (len == 0) continue;
+        const std::string command(buffer, static_cast<size_t>(len));
+        std::cout << "recv : " << command << std::endl;
+        if (command == "quit\n") break;
+    }
     close(f);
     unlink(fifoname);
 
