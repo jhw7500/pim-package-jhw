@@ -1312,7 +1312,9 @@ _cr_legacy_reconciled_interruption_valid() {
     _cr_reconciled_owner_inactive "$request"
 }
 _cr_counter_begin_prior_interruption_valid() {
-    local state=$1 action=$2 prior_id=$3 allow_missing_result=${4:-false}
+    # $5 는 history 행동이 어때야 하는지다. 기본 running 은 예전 그대로 RUNNING 만 받는다.
+    # terminal 은 finish 가 history 만 쓰고 끊긴 칸을 찾을 때 쓴다(_cr_counter_torn_finish_state).
+    local state=$1 action=$2 prior_id=$3 allow_missing_result=${4:-false} want=${5:-running}
     local history request history_action result normalized
     _cr_counter_finish_state_action_valid "$state" "$action" "$prior_id" || return 1
     # Pre-fix builds could carry the predecessor's older finish into a new RUNNING record.
@@ -1346,10 +1348,33 @@ _cr_counter_begin_prior_interruption_valid() {
     fi
     history_action=$(_cr_counter_finish_history_action "$history" "$action" "$prior_id" 2>/dev/null) || return 1
     _cr_counter_finish_history_action_valid "$history_action" "$action" "$prior_id" || return 1
-    jq -ne --argjson history_action "$history_action" --argjson state "$state" --arg action "$action" '
-      $history_action.status=="RUNNING" and
+    jq -ne --argjson history_action "$history_action" --argjson state "$state" --arg action "$action" --arg want "$want" '
+      (if $want=="terminal" then $history_action.status=="SUCCEEDED" or $history_action.status=="FAILED"
+       else $history_action.status=="RUNNING" end) and
       $history_action.started_at==$state.actions[$action].last_started_at
     ' >/dev/null || return 1
+}
+# 직전 요청의 counter_finish 가 history 를 쓴 뒤 state 를 쓰기 전에 끊긴 칸을 history 값으로 채운
+# state 를 낸다(이슈 #276). 재부팅이 reboot_fallback 의 finish 를 그 사이에서 자르면 state 칸은
+# RUNNING, history 행동은 SUCCEEDED 로 남는다. 시작 검사는 history 행동이 RUNNING 이기를 요구해서,
+# 그 행동을 다시는 시작하지 못하고 로그 없이 70 으로 끝났다(보드 .6, 2026-12-04).
+# 채우는 식은 같은 요청의 finish 가 다시 돌 때 쓰는 것(_cr_counter_finish_locked 의
+# SUCCEEDED:RUNNING 분기)과 같다. 직전 요청의 중단 검증(_cr_counter_begin_prior_interruption_valid,
+# 결과 파일이 없으면 소유자 비활성까지)은 그대로 요구한다. 파일은 쓰지 않는다.
+_cr_counter_torn_finish_state() {
+    local state=$1 action=$2 prior_id history history_action fields status rc finished state_next
+    prior_id=$(jq -r --arg action "$action" '.actions[$action].last_request_id // ""' <<<"$state") || return 1
+    [ -n "$prior_id" ] || return 1
+    _cr_counter_begin_prior_interruption_valid "$state" "$action" "$prior_id" true terminal 2>/dev/null || return 1
+    history=$(cat "$(_cr_history_file "$prior_id")" 2>/dev/null) || return 1
+    history_action=$(_cr_counter_finish_history_action "$history" "$action" "$prior_id" 2>/dev/null) || return 1
+    fields=$(jq -r '"\(.status) \(.rc) \(.finished_at)"' <<<"$history_action") || return 1
+    read -r status rc finished <<<"$fields"
+    [[ $rc =~ ^[0-9]+$ && $finished =~ ^[0-9]+$ ]] || return 1
+    state_next=$(jq -c --arg action "$action" --arg id "$prior_id" --arg status "$status" --argjson rc "$rc" \
+        --argjson now "$finished" "$_CR_COUNTER_FINISH_STATE_UPDATE" <<<"$state") || return 1
+    _cr_counter_finish_pair_valid "$history" "$state_next" "$action" "$prior_id" || return 1
+    printf '%s\n' "$state_next"
 }
 _CR_STATE_ACTION_TEMPLATE='{
             attempted:0,succeeded:0,failed:0,consecutive_failures:0,
@@ -1500,7 +1525,20 @@ _cr_counter_begin_locked() {
         history_phase=$(jq -r .status <<<"$history_action") || return 70
     fi
     state_phase=$(_cr_state_action_phase "$state" "$action" "$id")
-    state_mode=$(_cr_counter_begin_state_mode "$state" "$action" "$id") || return 70
+    if ! state_mode=$(_cr_counter_begin_state_mode "$state" "$action" "$id"); then
+        # 직전 요청의 finish 가 history 와 state 사이에서 끊긴 칸이면(이슈 #276) 채운 state 를 먼저
+        # 따로 쓰고 모드를 다시 계산한다. 채운 칸은 끝난 요청이라 모드는 NONE 이고 다시 세지 않는다.
+        # 따로 쓰므로 이 begin 이 아래에서 끊겨도 state 는 참값이다. 그 밖의 실패는 예전처럼 70 이다.
+        state=$(_cr_counter_torn_finish_state "$state" "$action") || return 70
+        _cr_mutation_guard "$active" counter_repair ACTIVE DEGRADED APPLYING_CONFIG RECOVERING || return 69
+        _cr_atomic_write "$state_file" "$state" || return 70
+        # 로그는 이 라이브러리가 아니라 단계 실행기(cam_execute_action_step)가 남긴다.
+        # shellcheck disable=SC2034  # cam_recovery_actions.sh 의 cam_execute_action_step 이 읽는다
+        PIM_CAMERA_COUNTER_REPAIRED=$(jq -r --arg action "$action" '.actions[$action] | "\(.last_request_id) \(.last_status) rc=\(.last_rc)"' <<<"$state") \
+            || PIM_CAMERA_COUNTER_REPAIRED=unknown
+        state_phase=$(_cr_state_action_phase "$state" "$action" "$id")
+        state_mode=$(_cr_counter_begin_state_mode "$state" "$action" "$id") || return 70
+    fi
     [ "$state_mode" != SETTLE ] || settle=true
     case "$history_phase:$state_phase" in
         ABSENT:ABSENT)

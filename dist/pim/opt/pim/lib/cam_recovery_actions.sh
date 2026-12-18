@@ -729,6 +729,23 @@ cam_sysfs_write() {
     printf '%s' "$value" > "$file"
 }
 
+# 커널은 그 드라이버에 붙어 있지 않은 장치의 unbind 를 거절한다. 하드 리셋이 중간에 실패한 뒤 다시
+# 돌면 앞서 푼 장치가 그렇다(이슈 #276). 그래서 쓰기가 실패했는데 장치가 이 드라이버에도, 다른
+# 드라이버에도 붙어 있지 않으면(장치 폴더에 driver 링크가 없으면) 이미 풀린 것으로 보고 넘어간다.
+# 다른 드라이버(-ext 등)에 붙은 장치를 잘못된 드라이버 이름으로 풀려 한 경우는 예전처럼 멈춘다.
+# 실패가 쓰기 보호(cam_side_effect_guard)에서 났을 수도 있으므로 보호를 한 번 더 확인하고, 거기서
+# 실패하면 그 rc 로 멈춘다. 쓰기가 성공하는 보통 경로는 예전과 같다.
+_cra_unbind() {
+    local runtime=$1 drv=$2 dev=$3 rc
+    cam_sysfs_write "$runtime" unbind "$drv/unbind" "$dev" && return 0
+    rc=$?
+    [ ! -e "$drv/$dev" ] || return "$rc"
+    [ ! -e "$PIM_CAMERA_SYSFS_ROOT/bus/platform/devices/$dev/driver" ] || return "$rc"
+    cam_side_effect_guard "$runtime" || return $?
+    _cra_log notice "unbind skipped: $dev is not bound to any driver (write rc=$rc)"
+    return 0
+}
+
 cam_action_camera_hard_reset() {
     local runtime=$1 root=$PIM_CAMERA_SYSFS_ROOT csi isi cap m2m d rc ext=
     # 외부 ISI 모듈(imx8_isi_ext)용 dtb 로 부팅했으면 ISI 노드의 첫 compatible 이 cantops,imx8mp-isi-ext 이고
@@ -742,13 +759,13 @@ cam_action_camera_hard_reset() {
     sleep 1 || return $?
     cam_unload_module "$runtime" max9296 || { _cra_fail unload_max9296 $?; return $?; }
     sleep 1 || return $?
-    for d in 32e00000.isi:cap_device 32e02000.isi:cap_device; do cam_sysfs_write "$runtime" unbind "$cap/unbind" "$d" || { _cra_fail "unbind_cap:$d" $?; return $?; }; done
+    for d in 32e00000.isi:cap_device 32e02000.isi:cap_device; do _cra_unbind "$runtime" "$cap" "$d" || { _cra_fail "unbind_cap:$d" $?; return $?; }; done
     sleep 1 || return $?
-    for d in 32e00000.isi:m2m_device; do cam_sysfs_write "$runtime" unbind "$m2m/unbind" "$d" || { _cra_fail "unbind_m2m:$d" $?; return $?; }; done
+    for d in 32e00000.isi:m2m_device; do _cra_unbind "$runtime" "$m2m" "$d" || { _cra_fail "unbind_m2m:$d" $?; return $?; }; done
     sleep 1 || return $?
-    for d in 32e00000.isi 32e02000.isi; do cam_sysfs_write "$runtime" unbind "$isi/unbind" "$d" || { _cra_fail "unbind_isi:$d" $?; return $?; }; done
+    for d in 32e00000.isi 32e02000.isi; do _cra_unbind "$runtime" "$isi" "$d" || { _cra_fail "unbind_isi:$d" $?; return $?; }; done
     sleep 1 || return $?
-    for d in 32e40000.csi 32e50000.csi; do cam_sysfs_write "$runtime" unbind "$csi/unbind" "$d" || { _cra_fail "unbind_csi:$d" $?; return $?; }; done
+    for d in 32e40000.csi 32e50000.csi; do _cra_unbind "$runtime" "$csi" "$d" || { _cra_fail "unbind_csi:$d" $?; return $?; }; done
     sleep 2 || return $?
     for d in 32e40000.csi 32e50000.csi; do cam_sysfs_write "$runtime" bind "$csi/bind" "$d" || { _cra_fail "bind_csi:$d" $?; return $?; }; done
     sleep 1 || return $?
@@ -798,11 +815,29 @@ cam_action_reboot_fallback() {
     return "$rc"
 }
 
+# 시작 검사 실패 로그에 붙일 그 행동 칸의 마지막 요청과 상태. 실패 경로에서만 부른다.
+_cra_counter_last() {
+    local state
+    state=$(cat "$(_cr_state_file)" 2>/dev/null) || { printf 'unreadable'; return 0; }
+    jq -r --arg action "$1" '.actions[$action] | "\(.last_request_id)/\(.last_status)"' <<<"$state" 2>/dev/null \
+        || printf 'unreadable'
+}
+
 cam_execute_action_step() {
     local action=$1 runtime=$2 rc finish_rc
     cam_executor_assert_context || { _cra_log err "action=$action aborted: executor context assert failed"; return 69; }
     cam_validate_runtime "$runtime" || { _cra_log err "action=$action aborted: runtime validate failed ($runtime)"; return 64; }
-    cam_action_counter_begin "$action" "$PIM_CAMERA_REQUEST_ID" || return $?
+    # 시작 검사가 실패하면 아래 action begin 로그보다 앞에서 끝나 사유가 남지 않았다(이슈 #276).
+    # 메운 state 는 시작 검사가 뒤에서 실패해도 이미 쓰였으므로, 메운 사실은 실패보다 먼저 남긴다.
+    PIM_CAMERA_COUNTER_REPAIRED=
+    rc=0
+    cam_action_counter_begin "$action" "$PIM_CAMERA_REQUEST_ID" || rc=$?
+    [ -z "$PIM_CAMERA_COUNTER_REPAIRED" ] \
+        || _cra_log notice "action=$action counter repaired before begin: previous request $PIM_CAMERA_COUNTER_REPAIRED (its finish stopped between history and state)"
+    if [ "$rc" -ne 0 ]; then
+        _cra_log err "action=$action aborted: counter begin failed rc=$rc request=${PIM_CAMERA_REQUEST_ID:-?} counter_last=$(_cra_counter_last "$action")"
+        return "$rc"
+    fi
     PIM_CAMERA_CURRENT_ACTION="$action"
     PIM_CAMERA_FAILED_STEP=""
     _cra_log notice "action begin: $action request=${PIM_CAMERA_REQUEST_ID:-?}"

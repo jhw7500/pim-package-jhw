@@ -27,6 +27,7 @@ bash monitor_wait_test.sh
 bash final_stall_watch_test.sh
 bash sd_write_disable_flag_test.sh
 bash request_semantics_test.sh
+bash hard_reset_escalation_test.sh
 bash request_parse_rc_test.sh
 bash cam_stop_order_test.sh
 python3 capture_probe_test.py
