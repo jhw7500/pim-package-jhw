@@ -379,7 +379,7 @@ cam_liveness_gstapp_gate() {
 }
 
 _cl_gstapp_failures() {
-    local state action id status history terminal result
+    local state action id status history terminal result filled
     [ -e "$(_cr_state_file)" ] || { printf '0\n'; return 0; }
     state=$(cat "$(_cr_state_file)" 2>/dev/null) || return 70
     _cr_state_valid <<<"$state" || return 70
@@ -391,7 +391,13 @@ _cl_gstapp_failures() {
         _cr_counter_finish_state_action_valid "$state" gstapp_restart "$id" || return 70
         status=$(jq -r '.last_status' <<<"$action") || return 70
         if [ "$status" = RUNNING ]; then
-            _cr_counter_begin_prior_interruption_valid "$state" gstapp_restart "$id" true 2>/dev/null || return 70
+            if ! _cr_counter_begin_prior_interruption_valid "$state" gstapp_restart "$id" true 2>/dev/null; then
+                # 직전 gstapp_restart 의 finish 가 history 와 state 사이에서 끊겼으면(이슈 #276) history 로
+                # 채운 값을 읽는다. 쓰지는 않는다 — 파일은 다음 counter_begin 이 잠금 안에서 고친다.
+                filled=$(_cr_counter_torn_finish_state "$state" gstapp_restart) || return 70
+                jq -rn --argjson state "$filled" '$state.actions.gstapp_restart.consecutive_failures'
+                return
+            fi
         else
             history=$(cat "$(_cr_history_file "$id")" 2>/dev/null) || return 70
             terminal=$(jq -ce '.request | select(type=="object")' <<<"$history") || return 70
