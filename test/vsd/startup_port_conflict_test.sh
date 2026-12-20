@@ -4,9 +4,8 @@
 # Before this test's fix, App's constructor tested Begin()'s return value with an
 # empty if-body and entered WaitCommand() regardless, and main() returned 0
 # unconditionally.  rc.local (dist/pim/etc/rc.local:35) creates
-# /var/run/vsd.pipe with `touch`, not mkfifo - App::WaitCommand's own mkfifo sits
-# inside #if 0 - so read() on that plain file returns 0 at EOF and the wait loop
-# spun at 10 Hz forever.  Measured on the pre-fix aarch64 binary: a held port
+# /var/run/vsd.pipe with `touch` so read() on that plain file returns 0 at EOF
+# and the wait loop spun at 10 Hz forever. On the original binary a held port
 # produced no exit at all (killed by timeout, 124) while the unit stayed active
 # with no listener.  With the pipe path absent instead, the same failure exited
 # 0.  Both are the defect; this test pins the deployed shape (plain file).

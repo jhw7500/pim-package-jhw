@@ -17,6 +17,13 @@
 #include <net/if.h>
 #include <chrono>
 #include <thread>
+#include <memory>
+#include <mutex>
+#include <new>
+#include <pthread.h>
+#include <utility>
+#include "update_status.h"
+#include "update_protocol.h"
 
 #include "encrypt.h"
 #include "util.h"
@@ -36,43 +43,34 @@
 #define PIMERR_READ_FAIL		5
 #define PIMERR_INVALID_PACKET	6
 
-static int cmd_get_info(const Json::Value& data, std::string& ans) {
-    UNUSED(data);
-    ans = "{";
-    {
-        ans += "\"Version\":";
-        std::ifstream ifs("/var/lib/dpkg/status");
-        if (ifs.is_open()) {
-            bool found = false;
-            std::string ver;
-            for (std::string line; std::getline(ifs, line);) {
-                if(line.find("Package: pim") == 0) {
-                    std::cout << line << std::endl;
-                    found = true;
-                    break;
-                }
-            }
-            if(found==true) {
-                found = false;
-                for (std::string line; std::getline(ifs, line);) {
-                    if(line.find("Version: ") == 0) {
-                        std::cout << line << std::endl;
-                        found = true;
-                        ans += "\"";
-                        ans += line.substr(9);
-                        ans += "\"";
-                        break;
-                    }
-                }
-            }
-
-            if(found==false) {
-                ans += "null";    
-            }
-        } else {
-            ans += "null";
+// dpkg는 빈 줄로 패키지를 구분한다. 다른 단락의 버전을 섞지 않는다.
+static std::string installed_pim_version(std::istream& status) {
+    bool target = false;
+    bool installed = false;
+    std::string line, version;
+    while (std::getline(status, line)) {
+        if (line.empty()) {
+            if (target && installed && !version.empty()) return version;
+            target = installed = false;
+            version.clear();
+        } else if (line == "Package: pim-mp") {
+            target = true;
+        } else if (line == "Status: install ok installed" ||
+                   line == "Status: hold ok installed") {
+            installed = true;
+        } else if (line.compare(0, 9, "Version: ") == 0) {
+            version = line.substr(9);
         }
     }
+    return status.eof() && target && installed ? version : std::string();
+}
+
+static int cmd_get_info(const Json::Value& data, std::string& ans) {
+    UNUSED(data);
+    std::ifstream status("/var/lib/dpkg/status");
+    const std::string version = installed_pim_version(status);
+    ans = "{\"Version\":";
+    ans += version.empty() ? "null" : Json::valueToQuotedString(version.c_str());
     ans += ',';
     {
         ans += "\"Device ID\":";
@@ -458,69 +456,171 @@ static int cmd_get_some_config(const Json::Value& data, std::string& ans) {
 }
 
 
-#include <sstream>
+using UpdateClock = std::chrono::steady_clock;
 
-static std::string __progress_string="{}";
-static int __update_state=0;
+struct UpdateJob {
+    std::mutex mutex;
+    UpdateState state;
+    std::string progress;
+    UpdateClock::time_point started;
+    long elapsed = 0;
+    unsigned long sequence = 0;
+    bool delay_logged = false;
+
+    long seconds() const {
+        return std::chrono::duration_cast<std::chrono::seconds>(UpdateClock::now() - started).count();
+    }
+};
+
+static const auto update_job = std::make_shared<UpdateJob>();
+
+static void update_line(UpdateJob& job, const std::string& line, bool overflow) {
+    Json::Value data;
+    auto record = parse_update_line(line, overflow, data);
+    if (record == UpdateRecord::Log) return;
+    std::string json;
+    if (record == UpdateRecord::Progress) {
+        json = Json::FastWriter().write(data);
+        if (json.size() > 1024) record = UpdateRecord::Invalid;
+    }
+    std::lock_guard<std::mutex> lock(job.mutex);
+    if (record == UpdateRecord::Progress) {
+        job.progress = std::move(json);
+        job.state.progress(data["PROGRESS"].asInt());
+    } else {
+        if (job.state.available())
+            fprintf(stderr, "UPDATE %lu: %s\n", job.sequence,
+                    record == UpdateRecord::Error ? "installer error" : "invalid progress");
+        job.state.fail();
+    }
+}
+
+static void run_update(std::shared_ptr<UpdateJob> job, std::string command) {
+    int status = -1;
+    bool read_error = true;
+    try {
+        std::unique_ptr<FILE, decltype(&pclose)> pipe(popen(command.c_str(), "r"), pclose);
+        if (pipe) {
+            std::string line;
+            bool overflow = false;
+            for (;;) {
+                const int ch = fgetc(pipe.get());
+                if (ch == '\n' || ch == EOF) {
+                    update_line(*job, line, overflow);
+                    if (ch == EOF) break;
+                    line.clear();
+                    overflow = false;
+                } else if (line.empty() && (ch == ' ' || ch == '\t' || ch == '\r')) {
+                    continue;
+                } else if (line.size() >= 1024 || ch == 0) {
+                    overflow = true;
+                } else {
+                    line += static_cast<char>(ch);
+                }
+            }
+            read_error = ferror(pipe.get()) != 0;
+            status = pclose(pipe.release());
+        }
+    } catch (...) {
+        // 예상하지 못한 예외에도 파이프를 닫고 실패 상태를 남긴다.
+        read_error = true;
+    }
+    std::lock_guard<std::mutex> lock(job->mutex);
+    job->elapsed = job->seconds();
+    job->state.finish(status, read_error);
+    fprintf(stderr, "UPDATE %lu: exit=%d signal=%d read_error=%d elapsed=%ld ok=%d\n",
+            job->sequence, status != -1 && WIFEXITED(status) ? WEXITSTATUS(status) : -1,
+            status != -1 && WIFSIGNALED(status) ? WTERMSIG(status) : 0,
+            read_error, job->elapsed, job->state.available());
+}
+
+// 생성 시점부터 분리해 TCP 처리 스레드가 설치 종료를 기다리지 않게 한다.
+static int start_update(const std::shared_ptr<UpdateJob>& job, std::string command) {
+    struct Request {
+        std::shared_ptr<UpdateJob> job;
+        std::string command;
+    };
+    pthread_attr_t attr;
+    int rc = pthread_attr_init(&attr);
+    if (rc != 0) return rc;
+    rc = pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    if (rc == 0) {
+        auto* request = new (std::nothrow) Request{job, std::move(command)};
+        if (request) {
+            pthread_t thread;
+            rc = pthread_create(&thread, &attr, [](void* arg) -> void* {
+                std::unique_ptr<Request> req(static_cast<Request*>(arg));
+                run_update(std::move(req->job), std::move(req->command));
+                return nullptr;
+            }, request);
+            if (rc != 0) delete request;
+        } else {
+            rc = ENOMEM;
+        }
+    }
+    pthread_attr_destroy(&attr);
+    return rc;
+}
 
 static int cmd_update(const Json::Value& data, std::string& ans) {
-    UNUSED(ans);
-    int ret = PIMERR_NOERR;
-    std::string cls = data["CLASS"].asString();
-    std::string filename = data["FILENAME"].asString();
+    ans = "{}";
+    if (!data.isObject() || !data["FILENAME"].isString()) return PIMERR_INVALID_PACKET;
+    std::string command = update_command(data["FILENAME"].asString());
+    if (command.empty()) return PIMERR_INVALID_PACKET;
 
-    std::cout << "cmd_update" << cls << ", " << filename << std::endl;
+    const auto job = update_job;
+    {
+        std::lock_guard<std::mutex> lock(job->mutex);
+        if (!job->state.begin()) return PIMERR_FAIL;
+        job->progress.clear();
+        job->started = UpdateClock::now();
+        job->elapsed = 0;
+        job->delay_logged = false;
+        ++job->sequence;
+    }
+    const int rc = start_update(job, std::move(command));
+    if (rc != 0) {
+        std::lock_guard<std::mutex> lock(job->mutex);
+        job->state.finish(-1, true);
+        fprintf(stderr, "UPDATE %lu: thread creation failed (%d)\n", job->sequence, rc);
+        return PIMERR_FAIL;
+    }
+    return PIMERR_NOERR;
+}
 
-    __progress_string="{}";
-    __update_state = 1;
-
-    std::thread thr = std::thread([filename](){
-        FILE *fp;
-#define MAXLINE         (512)
-        char buff[MAXLINE];
-        std::string exec = "/opt/cis/bin/fwdriver upgrade /shared/";
-        exec += filename;
-        fp = popen(exec.c_str(), "r");
-        if(fp==NULL) {
-            __update_state = 0;
-            return;
-        }
-//        std::cout << "TEST" << std::endl;
-        while(fgets(buff, MAXLINE, fp) != NULL) {
-            Json::Reader reader;
-            Json::Value root;
-            if(reader.parse(buff, root)==true) {
-                std::cout << buff << std::flush;
-                __progress_string = buff;
-            }else if(strncmp(buff,"ERROR:",strlen("ERROR:")) == 0) {
-                __update_state = 0;
-                std::cout << buff << std::flush;
-                break;
-            }
-            else {
-                std::cout << "JSON ERROR:" << buff << std::flush;
-            }
-        }
-        int state = pclose(fp);
-        printf("state is %d\n", state);
-    });
-    thr.detach();
-    return ret;
+static const char* phase_name(UpdatePhase phase) {
+    switch (phase) {
+        case UpdatePhase::Running:   return "RUNNING";
+        case UpdatePhase::Finishing: return "FINISHING";
+        case UpdatePhase::Delayed:   return "DELAYED";
+        case UpdatePhase::Failed:    return "FAILED";
+        case UpdatePhase::Exited:    return "EXITED";
+        default:                     return "UNKNOWN";
+    }
 }
 
 static int cmd_get_update_status(const Json::Value& data, std::string& ans) {
-    int ret=0;
-    UNUSED(data);
-
-    if(__update_state == 0) {
-        ret = PIMERR_FAIL;
-        ans = "{}";
-    }else {
-        ret = PIMERR_NOERR;
-        ans = __progress_string;
+    const bool detail = data.isObject() && data["DETAIL"].isBool() && data["DETAIL"].asBool();
+    std::lock_guard<std::mutex> lock(update_job->mutex);
+    auto& job = *update_job;
+    const long elapsed = job.state.running() ? job.seconds() : job.elapsed;
+    const auto phase = job.state.phase(elapsed);
+    const bool delayed = phase == UpdatePhase::Delayed;
+    if (delayed && !job.delay_logged) {
+        job.delay_logged = true;
+        fprintf(stderr, "UPDATE %lu: still waiting after %ld seconds\n", job.sequence, elapsed);
     }
-
-    return ret;
+    if (detail) {
+        Json::Value result;
+        result["STATE"] = phase_name(phase);
+        result["SEQ"] = std::to_string(job.sequence);
+        result["RUNNING"] = job.state.running();
+        result["ELAPSED_SEC"] = Json::Int64(elapsed);
+        ans = Json::FastWriter().write(result);
+    } else {
+        ans = !delayed && job.state.show_progress() ? job.progress : "{}";
+    }
+    return !delayed && job.state.available() ? PIMERR_NOERR : PIMERR_FAIL;
 }
 
 static int cmd_reset(const Json::Value& data, std::string& ans) {

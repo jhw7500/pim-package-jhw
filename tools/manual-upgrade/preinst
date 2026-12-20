@@ -1,0 +1,58 @@
+#!/bin/bash
+set -eu
+
+# 이전 버전의 일반 파일을 conffile로 처음 전환할 때도 현장 값을 유지한다.
+case "${1:-}" in
+  abort-upgrade|abort-remove|abort-deconfigure) exit 0 ;;
+  upgrade) ;;
+  *) echo "Manual upgrade requires an installed pim-mp" >&2; exit 1 ;;
+esac
+case "${2:-}" in
+  1.0.0.14|1.0.0.14+wdt4) ;;
+  *) echo "Unsupported pim-mp version: ${2:-missing}" >&2; exit 1 ;;
+esac
+case ",${DPKG_FORCE:-}," in
+  *,confnew,*|*,confdef,*|*,confmiss,*|*,confask,*) echo "Conflicting dpkg configuration policy" >&2; exit 1 ;;
+  *,confold,*) ;;
+  *) echo "Use dpkg --force-confold -i to preserve local configuration" >&2; exit 1 ;;
+esac
+if [[ -e /root/fwupgrade/.incomplete ]]; then
+    echo "Resolve the unfinished firmware update first" >&2
+    exit 1
+fi
+
+inactive() {
+    local state
+    state=$(systemctl show -p ActiveState --value "$1") || return 1
+    [[ "$state" == inactive ]]
+}
+
+stop_unit() {
+    local result
+    systemctl stop "$1"
+    inactive "$1"
+    result=$(systemctl show -p Result --value "$1")
+    [[ "$result" == success ]]
+}
+
+require_no_writers() {
+    local name rc
+    for name in gstApp PIMCAM; do
+        rc=0
+        pgrep -x "$name" >/dev/null || rc=$?
+        if (( rc != 1 )); then
+            echo "Writer still present or unknown: $name (pgrep=$rc)" >&2
+            return 1
+        fi
+    done
+}
+
+stop_unit cam-operate.service
+require_no_writers
+stop_unit sd-mount.service
+if ! inactive pim-gate.service; then
+    stop_unit pim-gate.service
+fi
+# SD 감시기 종료 중 녹화가 다시 시작될 수 있다.
+inactive cam-operate.service
+require_no_writers

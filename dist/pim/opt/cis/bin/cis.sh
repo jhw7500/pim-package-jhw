@@ -28,9 +28,11 @@ start() {
     if [ -n "${WLAN0_FIND}" ] && [ "${WLAN0_FIND}" = "${_dev_wlan}" ]; then
         mkdir /var/run/sea
         python3 /opt/cis/bin/db_fw_check.py > /dev/null 2> /dev/null
-        python3 /opt/cis/bin/auto_fwupgrade.py > /dev/null 2> /dev/null
-        python3 /opt/cis/bin/init.py power_on > /dev/null 2> /dev/null
-        python3 /opt/cis/bin/update_network.py --force > /dev/null 2> /dev/null
+        if [[ ! -e /opt/pim/etc/manual-upgrade.sha256 ]]; then
+            python3 /opt/cis/bin/auto_fwupgrade.py > /dev/null 2> /dev/null
+            python3 /opt/cis/bin/init.py power_on > /dev/null 2> /dev/null
+            python3 /opt/cis/bin/update_network.py --force > /dev/null 2> /dev/null
+        fi
         
         cism start
         wifim start
@@ -42,6 +44,9 @@ start() {
         disco_react start
 
         longrun service_start
+    elif [[ -e /opt/pim/etc/manual-upgrade.sha256 ]]; then
+        echo "WLAN unavailable" >&2
+        return 1
     else
         reboot
     fi
