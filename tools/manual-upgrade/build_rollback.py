@@ -20,9 +20,11 @@ FILES = ("usr/local/bin/vsd", "opt/cis/bin/fwdriver", "opt/cis/bin/cis.sh",
          "opt/cis/bin/auto_fwupgrade.py", "opt/pim/bin/pim_update.sh")
 
 # wdt4의 부팅 시 자동 업데이트가 복구 직후 다시 설치를 시작하지 않게 한다.
+# ZIP 설치기(upgrade_file/setup.sh)가 남기는 일반 파일 version.txt는 업데이트가 아니므로 통과시킨다.
 INBOX_CHECK = """for entry in /root/fwupgrade/*; do
     [[ -e "$entry" || -L "$entry" ]] || continue
     [[ "$entry" == /root/fwupgrade/_backup_* ]] && continue
+    [[ "$entry" == /root/fwupgrade/version.txt && -f "$entry" && ! -L "$entry" ]] && continue
     echo "Check pending firmware before restoring wdt4" >&2
     exit 1
 done

@@ -226,10 +226,12 @@ if [[ ${ROLLBACK_STATE:-installed} == installed ]]; then
     done
     if [[ $expected == *wdt4.rollback.rc1 ]]; then
         begin_case pending-auto-update
+        echo 'PIM_DEB_FILE     : pim-mp-1.0.0.14+wdt4.deb' > "$r/root/fwupgrade/version.txt"
         touch "$r/root/fwupgrade/waiting.deb"
         reject --force-confold
         test ! -s "$r/run/actions"
         rm "$r/root/fwupgrade/waiting.deb"
+        # ZIP 설치기가 남긴 version.txt는 아래 복구 설치를 막지 않는다.
     fi
 fi
 begin_case "$version-to-$expected"
