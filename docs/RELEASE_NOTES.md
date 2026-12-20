@@ -1,5 +1,62 @@
 # PIM Package Release Notes
 
+## Unreleased (2026-12-21)
+
+### 1.0.0.15 — Camera recovery record fixes and the manual-upgrade profile (issues #276, #297)
+
+- Package version is `1.0.0.15`. `dpkg --compare-versions 1.0.0.15 gt 1.0.0.14` and
+  `dpkg --compare-versions 1.0.0.15 gt 1.0.0.15~rc1` are true.
+- The change history in `DEBIAN/control` has a `1.0.0.15` line.
+- **Camera recovery (#276, PR #298).** After a hard reset failed at the unbind step, a previous
+  `reboot_fallback` finish record cut by the reboot left its state slot RUNNING, so the start check ended
+  with 70 without a log and recovery stopped at DEGRADED. Only when the mode decision fails, and the
+  previous request ended interrupted, the start check now fills the state slot from history and decides
+  again. A failed unbind write on an already released device is skipped only when the device has no driver
+  link. A start check failure is logged with `counter_last=<request>/<state>`.
+- **Camera recovery (#297, PR #299).** When `counter_finish` wrote history in a live daemon and then failed
+  to write state, the request stayed FAILED without rc and finished_at, and the start of that action
+  (`reboot_fallback` and others) kept ending with 70 even after a reboot or a daemon restart. Boot
+  reconcile no longer treats a FAILED request with both rc and finished_at null as finished, and closes it
+  as interrupted (rc 70) when its owner is not valid. A finish failure is logged.
+- **Manual-upgrade profile (PR #300, #301).** A `PIM_PACKAGE_PROFILE=manual-upgrade` build puts the
+  installer in `tools/manual-upgrade/` on the `release/pim` copy and produces `pim-mp-1.0.0.15-manual.deb`
+  (Version 1.0.0.15; the file name tells it apart from the regular deb of the same version). It
+  installs only when the installed version is `1.0.0.14`, `1.0.0.14+wdt4` or `1.0.0.15~rc1` and with
+  `dpkg --force-confold -i`. It confirms that the recording services and writers are stopped, and keeps the
+  field values of four authentication, network and model configuration files as conffiles. Its `postinst`
+  only checks the sha256 of the five replaced executables and does not reset settings or passwords like the
+  regular installer. The procedure is in `tools/manual-upgrade/README.md`.
+- **VSD.** Reports the installed pim-mp version, keeps the exit result of the update child process as
+  status, and refuses a duplicate request while one runs. It prepares the command pipe on restart.
+- **fwdriver.** `upgrade` accepts exactly one update file or directory, refuses links and `--boot`, and
+  returns the installer's exit status.
+- **Manual-upgrade marker** (`/opt/pim/etc/manual-upgrade.sha256`). When it exists, `fwdriver` and
+  `cis.sh` do not call the automatic update, authentication or network initialisation at start, and a device
+  that sees no WLAN within 60 seconds at boot reboots at most 3 times in a row (count in
+  `/var/lib/pim-cis/wlan_reboots`, removed on a boot that finds WLAN). Start behaviour without the marker is
+  unchanged.
+- **Regular installation.** The build without a profile and the regular installer (`DEBIAN/postinst`) are
+  unchanged.
+- **Relation to rc1.** The board-verified `1.0.0.15~rc1` deb (sha256 `bdca5486…`) predates the #276 and
+  #297 fixes. The manual profile now builds 1.0.0.15, and rc1 devices can upgrade to it. The recovery DEB
+  generator (`build_rollback.py`) stays specific to that rc1 deb.
+- **Installation check** (the development board used for rc1, 2026-12-21):
+  - `pim-mp-1.0.0.15-manual.deb` (sha256 `f9fe52d3676f…`), built with the manual profile from the same tree as
+    commit `88118c0`, was installed over `1.0.0.15~rc1` with `dpkg --force-confold -i`. Exit status 0, no
+    `dpkg --audit` output. Right after installation and after the reboot, the 39 preserved settings
+    (authentication, network, SSH, edgeconf and others) kept their content, mode and ownership. The 332
+    installed package files matched the deb; only the two conffiles that kept field values differed.
+  - After a normal reboot the package was `pim-mp 1.0.0.15 install ok installed`. The running VSD executable
+    matched the deb by hash, and `GET_INFO` returned 1.0.0.15. vsd-operate, watchdog, cam-operate and
+    sd-mount were active with 0 restarts. The watchdog daemon held `/dev/watchdog`. The marker file was
+    present, and WLAN was found, so `wlan_reboots` did not exist.
+  - Right after boot, MAX9296 preparation failures made the camera monitor run module_reload twice (first
+    ch2 and ch3, then ch0 and ch1). After that, the recordings of all four channels were HEVC 1920×1080,
+    60.0 s and 1,800 frames.
+  - Not done on the board: manual installation from 1.0.0.14 or 1.0.0.14+wdt4 (arm64 isolation tests only),
+    the regular deb or zip installation, and the #276 and #297 recovery paths (camera hard reset and
+    `reboot_fallback`).
+
 ## Unreleased (2026-12-14)
 
 ### 1.0.0.14 — Exposure value at high-fps auto exposure, 720p mode maximum 100 (issue #287)

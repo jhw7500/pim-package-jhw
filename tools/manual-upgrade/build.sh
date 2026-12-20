@@ -3,10 +3,9 @@
 set -euo pipefail
 profile=$(cd "$(dirname "$0")" && pwd)
 cd "$profile/../../release/pim"
-version=1.0.0.15~rc1
+version=1.0.0.15
 grep -qx 'Package: pim-mp' DEBIAN/control
-grep -qx 'Version: 1\.0\.0\.14' DEBIAN/control
-sed -i "s/^Version: .*/Version: $version/" DEBIAN/control
+grep -qx 'Version: 1\.0\.0\.15' DEBIAN/control
 install -m 755 "$profile"/{preinst,postinst} DEBIAN/
 install -m 644 "$profile/conffiles" DEBIAN/
 while read -r file; do
@@ -14,4 +13,5 @@ while read -r file; do
 done < DEBIAN/conffiles
 sha256sum usr/local/bin/vsd opt/cis/bin/{fwdriver,cis.sh,auto_fwupgrade.py} \
     opt/pim/bin/pim_update.sh > opt/pim/etc/manual-upgrade.sha256
-dpkg-deb --root-owner-group --build . "../pim-mp-$version.deb"
+# 같은 버전의 일반 DEB와 파일 이름으로 구분한다.
+dpkg-deb --root-owner-group --build . "../pim-mp-$version-manual.deb"

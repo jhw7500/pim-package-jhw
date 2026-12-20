@@ -8,7 +8,7 @@ case "${1:-}" in
   *) echo "Manual upgrade requires an installed pim-mp" >&2; exit 1 ;;
 esac
 case "${2:-}" in
-  1.0.0.14|1.0.0.14+wdt4) ;;
+  1.0.0.14|1.0.0.14+wdt4|1.0.0.15~rc1) ;;
   *) echo "Unsupported pim-mp version: ${2:-missing}" >&2; exit 1 ;;
 esac
 case ",${DPKG_FORCE:-}," in

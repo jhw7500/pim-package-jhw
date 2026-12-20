@@ -1,5 +1,47 @@
 # PIM Package Changelog
 
+## 최신 변경사항 (2026-12-21) — 1.0.0.15 / 카메라 복구 기록 수정과 수동 업그레이드 프로필 (이슈 #276·#297)
+
+- 전달 패키지를 `pim-mp 1.0.0.15`로 올렸다. `dpkg --compare-versions 1.0.0.15 gt 1.0.0.14`와
+  `dpkg --compare-versions 1.0.0.15 gt 1.0.0.15~rc1`는 참이다.
+- `DEBIAN/control` 설명의 변경 이력에 `1.0.0.15` 줄을 더했다.
+- **카메라 복구(#276, PR #298)**: 하드 리셋이 unbind 단계에서 실패한 뒤, 직전 `reboot_fallback` 의 완료 기록이 재부팅에
+  잘려 state 칸이 RUNNING 으로 남아 있으면 시작 검사가 로그 없이 70 으로 끝나 DEGRADED 에 멈췄다. 시작 검사는 모드 판정이
+  실패할 때만, 직전 요청이 중단 종결이면 history 값으로 state 칸을 채우고 다시 판정한다. 이미 풀린 장치의 unbind 쓰기
+  실패는 장치에 드라이버 링크가 없을 때만 건너뛴다. 시작 검사 실패는 `counter_last=<요청>/<상태>` 와 함께 로그에 남는다.
+- **카메라 복구(#297, PR #299)**: 살아 있는 데몬에서 `counter_finish` 가 history 를 쓴 뒤 state 쓰기에 실패하면 요청이
+  rc·finished_at 없는 FAILED 로 남아, 재부팅이나 데몬 재시작 뒤에도 그 행동(`reboot_fallback` 등)의 시작이 70 으로
+  막혔다. 부팅 정리는 rc·finished_at 이 둘 다 null 인 FAILED 를 끝난 요청으로 보지 않고, 소유자가 유효하지 않으면
+  interrupted(rc 70)로 닫는다. finish 실패는 로그에 남는다.
+- **수동 업그레이드 프로필(PR #300·#301)**: `PIM_PACKAGE_PROFILE=manual-upgrade` 빌드는 `release/pim` 사본에
+  `tools/manual-upgrade/` 의 설치기를 입혀 `pim-mp-1.0.0.15-manual.deb` 를 만든다(Version 은 1.0.0.15, 같은 판의 일반
+  deb 와 파일 이름으로 구분한다). 설치 전 버전이 `1.0.0.14`·`1.0.0.14+wdt4`·
+  `1.0.0.15~rc1` 이고 `dpkg --force-confold -i` 일 때만 설치된다. 녹화 서비스와 쓰기 주체가 멈춘 것을 확인하고,
+  인증·네트워크·모델 설정 파일 4개를 conffile 로 두어 현장 값을 유지한다. `postinst` 는 교체한 실행 파일 5개의 sha256 만
+  확인하고 일반 설치기의 설정·비밀번호 초기화를 하지 않는다. 절차는 `tools/manual-upgrade/README.md` 에 있다.
+- **VSD**: 설치된 pim-mp 버전을 보고하고, 업데이트 자식 프로세스의 종료 결과를 상태로 남기며, 진행 중 중복 요청을 거부한다.
+  재기동 때 명령 파이프를 준비한다.
+- **fwdriver**: `upgrade` 는 업데이트 파일이나 폴더 하나만 받고 링크와 `--boot` 를 거부하며, 설치기의 종료값을 돌려준다.
+- **수동 업그레이드 표식**(`/opt/pim/etc/manual-upgrade.sha256`)이 있으면 `fwdriver`·`cis.sh` 는 기동 때 자동 업데이트·인증·
+  네트워크 초기화를 부르지 않는다. 또 부팅 때 60초 안에 WLAN 이 보이지 않으면 연속 3회까지만 재부팅한다(횟수
+  `/var/lib/pim-cis/wlan_reboots`, WLAN 을 찾은 부팅에서 지운다). 표식이 없는 장비의 기동 동작은 그대로다.
+- **일반 설치**: 프로필 없는 빌드와 일반 설치기(`DEBIAN/postinst`)는 바뀌지 않았다.
+- **rc1 과의 관계**: 보드에서 확인한 `1.0.0.15~rc1` deb(sha256 `bdca5486…`)는 #276·#297 수정 전 기준이다. 수동 프로필은
+  이제 1.0.0.15 를 만들고, rc1 장비도 이 판으로 올릴 수 있다. 복구 DEB 생성기(`build_rollback.py`)는 그 rc1 deb 전용으로
+  남는다.
+- **설치 확인**(rc1 을 확인한 개발 보드, 2026-12-21):
+  - 커밋 `88118c0` 과 같은 트리를 수동 프로필로 빌드한 `pim-mp-1.0.0.15-manual.deb`(sha256 `f9fe52d3676f…`)를
+    `1.0.0.15~rc1` 위에 `dpkg --force-confold -i` 로 설치했다. 종료 코드 0, `dpkg --audit` 출력 없음. 설치 직후와 재부팅
+    뒤 보존 대상 설정 39개(인증·네트워크·SSH·edgeconf 등)의 내용·권한·소유권이 설치 전과 같았다. 설치된 패키지 파일
+    332개는 deb 내용과 같았고, 다른 것은 현장 값을 지킨 conffile 2개뿐이었다.
+  - 정상 재부팅 뒤 `pim-mp 1.0.0.15 install ok installed` 였다. 실행 중인 VSD 의 실행 파일 해시가 deb 와 같았고, `GET_INFO`
+    는 1.0.0.15 를 돌려줬다. vsd-operate·watchdog·cam-operate·sd-mount 는 active 였고 재시작은 0회였다. watchdog 데몬은
+    `/dev/watchdog` 을 잡고 있었다. 표식 파일이 있었고, WLAN 을 찾아 `wlan_reboots` 는 없었다.
+  - 부팅 직후 MAX9296 준비 실패로 카메라 감시가 module_reload 를 두 번 했다(처음 ch2·ch3, 이어 ch0·ch1). 그 뒤 녹화
+    파일은 네 채널 모두 HEVC 1920×1080, 60.0초, 1,800프레임이었다.
+  - 보드에서 하지 않은 것: 1.0.0.14·1.0.0.14+wdt4 출발 수동 설치(arm64 격리 시험만 했다), 일반 deb·zip 설치, #276·#297
+    의 복구 경로(카메라 하드 리셋·`reboot_fallback`).
+
 ## 문서 정리 (2026-12-15) — 버전 변경 없음 / max9296 커밋 해시를 새 이력으로 바꾼다 (이슈 #293)
 
 - jhw7500/max9296 이 2026-12-15 이력을 다시 써서(공개하면 안 되는 제3자 문서 제거) 커밋 해시가 거의 다 바뀌었다. 이 저장소에 적힌 옛 max9296 해시 107곳(서로 다른 32개)을 같은 길이의 새 해시로 바꿨다. 1.0.0.14 의 max9296.ko 출처는 이제 `8b36f5b` 다.
