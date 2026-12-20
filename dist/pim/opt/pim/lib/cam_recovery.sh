@@ -1881,9 +1881,15 @@ _cr_embedded_owner_valid() {
 # 뽑는 대상이 '처리할 파일' 이 아니라 '종료 상태로 확인된 파일' 인 점이 중요하다.
 # jq 는 값이 하나도 없는 입력(0바이트·공백만)에는 필터를 적용하지 않아 아무것도
 # 내보내지 않는데, 그런 파일은 여기서 빠져 결국 처리 대상으로 남는다.
+# FAILED 라도 rc·finished_at 이 둘 다 null 이면 종료로 보지 않는다. 전이(cam_request_transition FAILED)만
+# 쓰이고 finish 가 거부된 요청이라 끝난 적이 없다. 종료로 건너뛰면 재부팅 뒤에도 그 행동의 시작이
+# 70 으로 막혔다(이슈 #297). 이 판별식은 아래 파일별 검사와 같아야 한다. 새로 더한 rc·finished_at
+# 비교는 null 비교라 .request 가 없거나 null 이어도 오류를 늘리지 않는다(.request 가 문자열 같은
+# 비객체면 예전 필터처럼 .status 에서 이미 오류가 나 위 폴백으로 간다).
+_CR_RECONCILE_CLOSED_FILTER='(.request.status // "") as $status | $status == "SUCCEEDED" or ($status == "FAILED" and (.request.rc != null or .request.finished_at != null))'
 _cr_reconcile_terminal_files() {
     local dir=$1
-    jq -r 'select(((.request.status // "") | . == "SUCCEEDED" or . == "FAILED")) | input_filename' "$dir"/*.json 2>/dev/null
+    jq -r "select($_CR_RECONCILE_CLOSED_FILTER) | input_filename" "$dir"/*.json 2>/dev/null
 }
 _cr_reconcile_interrupted_locked() {
     local file history updated changed=0 dir="$PIM_CAMERA_STATE_DIR/recovery/history" files=() pending=() listed
@@ -1899,7 +1905,9 @@ _cr_reconcile_interrupted_locked() {
     fi
     for file in "${pending[@]}"; do
         history=$(cat "$file") || return 70
-        case "$(jq -r '.request.status // empty' <<<"$history")" in SUCCEEDED|FAILED) continue;; esac
+        # jq -e 는 쓰지 않는다: jq 1.6 은 값이 없는 입력(0바이트·공백만)에 -e 로 rc 0 을 내 그런 파일을
+        # 종료로 건너뛴다(d037543 에서 고친 결함). 출력이 정확히 true 일 때만 종료다.
+        [ "$(jq "$_CR_RECONCILE_CLOSED_FILTER" <<<"$history" 2>/dev/null)" = true ] && continue
         _cr_embedded_owner_valid "$file" && continue
         updated=$(jq -c --argjson now "$(_cr_now)" '.request.status="FAILED" | .request.rc=70 | .request.interrupted=true | .request.finished_at=$now | .request.interrupted_reason="interrupted"' <<<"$history") || return 70
         _cr_atomic_write "$file" "$updated" || return 70; changed=1

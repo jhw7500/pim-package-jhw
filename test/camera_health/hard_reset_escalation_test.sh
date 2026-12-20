@@ -273,4 +273,156 @@ for case in "SUCCEEDED 0 0" "FAILED 4 1"; do
     ok "liveness reads $want consecutive failure(s) after a torn $st"
 done
 
+# 이슈 #297: 소유자가 살아 있는 채로 요청 전체를 poll 로 돌리며 counter_finish 를 history 뒤에서 끊는다.
+# 단계 실행기가 70 을 돌려주면 요청은 FAILED 로 전이된 뒤 finish 가 거부돼(짝이 어긋남) rc 없는 FAILED 로 남는다.
+cut_poll() {
+    local prc=0
+    : > "$PIM_CAMERA_ACTION_LOG"
+    export PIM_CAMERA_AUTO_REBOOT=1
+    TORN_ID=$(cam_request_submit "$1" operator "live finish cut") || fail "submit $1 rc=$?"
+    PIM_CAMERA_TEST_FAILPOINT=counter_finish_after_history cam_poll_pending_request || prc=$?
+    [ "$prc" -eq 70 ] || fail "the failpoint did not stop the request (poll rc=$prc)"
+    jq -e '.request.status=="FAILED" and .request.rc==null and .request.finished_at==null' "$(_cr_history_file "$TORN_ID")" >/dev/null \
+        || fail "pre-finish fixture: the request is not FAILED without rc"
+    [ ! -e "$(_cr_result_file "$TORN_ID")" ] || fail "pre-finish fixture: a result was written"
+}
+closed_interrupted() {
+    jq -e '.request.status=="FAILED" and .request.rc==70 and .request.interrupted==true and .request.interrupted_reason=="interrupted"' \
+        "$(_cr_history_file "$1")" >/dev/null
+}
+
+echo '=== 10: issue #297 shape - a live owner fails the finish after history; after a reboot the escalation reboots ==='
+# 막힘 자체(재부팅 단계에 못 감)를 먼저 본다. 고치기 전 코드는 여기서 poll rc=70 으로 실패한다.
+fresh; cut_poll reboot_fallback
+reboot_sim
+prepare_sysfs 1 1; run_hard_reset operator
+reached_reboot || fail "the request left FAILED without rc blocked the escalation (poll rc=$CELL_RC, counters $(counters))"
+grep -Fq "action=reboot_fallback counter repaired before begin: previous request $TORN_ID SUCCEEDED rc=0" "$PIM_CAMERA_ACTION_LOG" \
+    || fail "the counter of the request left FAILED without rc was not repaired"
+[ "$(counters)" = '[2,2,0,0,"SUCCEEDED"]' ] || fail "reboot_fallback counters after the repair: $(counters)"
+closed_interrupted "$TORN_ID" || fail "the boot sweep did not close the request left FAILED without rc"
+ok "after a reboot the request is closed, its counter is completed from history once, and the escalation reboots"
+
+echo '=== 10a: the counter finish failure leaves a reason in the log ==='
+fresh; cut_poll reboot_fallback
+grep -Fq "action=reboot_fallback counter finish failed rc=70 request=$TORN_ID" "$PIM_CAMERA_ACTION_LOG" \
+    || fail "the counter finish failure left no reason in the log"
+ok "a counter finish failure is logged"
+
+echo '=== 10b: while its owner is alive the request stays blocked ==='
+fresh; cut_poll reboot_fallback
+before=$(sha256sum < "$(_cr_history_file "$TORN_ID")")
+cam_reconcile_interrupted || fail "sweep rc=$?"
+[ "$(sha256sum < "$(_cr_history_file "$TORN_ID")")" = "$before" ] || fail "the sweep closed a request whose owner is still alive"
+rep_rc=0; _cr_counter_torn_finish_state "$(cat "$(_cr_state_file)")" reboot_fallback >/dev/null || rep_rc=$?
+[ "$rep_rc" -eq 1 ] || fail "the counter of a live owner's request was repaired (rc=$rep_rc)"
+sub_rc=0; cam_request_submit reboot_fallback operator "while blocked" >/dev/null || sub_rc=$?
+[ "$sub_rc" -eq 75 ] || fail "a new request was accepted while the owner holds the unfinished one (rc=$sub_rc)"
+ok "a live owner's unfinished request is left as it is and keeps blocking"
+
+echo '=== 10c: a request left FAILED without rc but with complete counters is closed and counts nothing again ==='
+fresh
+cid=$(cam_request_submit camera_hard_reset operator "transition then stop") || fail "submit rc=$?"
+cam_request_claim || fail "claim rc=$?"
+cam_request_transition QUIESCING || fail "QUIESCING rc=$?"
+cam_request_transition RUNNING || fail "RUNNING rc=$?"
+cam_action_counter_begin camera_hard_reset "$cid" || fail "begin rc=$?"
+cam_action_counter_finish camera_hard_reset "$cid" FAILED 1 || fail "finish rc=$?"
+cam_request_transition FAILED || fail "FAILED rc=$?"
+reboot_sim
+closed_interrupted "$cid" || fail "the boot sweep did not close the request left FAILED without rc"
+nid=$(cam_request_submit camera_hard_reset operator "next hard reset") || fail "submit rc=$?"
+cam_request_claim || fail "claim rc=$?"
+cam_request_transition QUIESCING || fail "QUIESCING rc=$?"
+cam_request_transition RUNNING || fail "RUNNING rc=$?"
+cam_action_counter_begin camera_hard_reset "$nid" || fail "begin after the closed request rc=$?"
+jq -e --arg id "$nid" '.actions.camera_hard_reset | [.attempted, .succeeded, .failed, .consecutive_failures, .last_request_id, .last_status] == [2, 0, 1, 1, $id, "RUNNING"]' \
+    "$(_cr_state_file)" >/dev/null || fail "hard reset counters after the closed request: $(jq -c .actions.camera_hard_reset "$(_cr_state_file)")"
+ok "closing the request does not count its finished action again"
+
+echo '=== 10d: the sweep closes a FAILED request only when both rc and finished_at are null ==='
+# $1 이름, $2 closed|kept, $3 finish 전 FAILED 기록에 덮어쓸 jq 식
+sweep_shape() {
+    local name=$1 want=$2 edit=$3 hf before
+    fresh; cut_poll reboot_fallback
+    hf=$(_cr_history_file "$TORN_ID")
+    jq -c "$edit" "$hf" > "$hf.tmp" && mv "$hf.tmp" "$hf" || fail "shape $name: edit failed"
+    before=$(sha256sum < "$hf")
+    reboot_sim
+    case $want in
+        closed) closed_interrupted "$TORN_ID" || fail "shape $name: the sweep did not close it" ;;
+        kept) [ "$(sha256sum < "$hf")" = "$before" ] || fail "shape $name: the sweep rewrote it" ;;
+    esac
+    ok "shape $name: $want"
+}
+sweep_shape explicit-nulls closed '.request.rc=null | .request.finished_at=null'
+sweep_shape rc-only kept '.request.rc=1'
+sweep_shape finished-only kept '.request.finished_at=1'
+sweep_shape succeeded-without-rc kept '.request.status="SUCCEEDED"'
+
+echo '=== 10e: a finished request is not reopened by the sweep (preservation) ==='
+fresh
+fid=$(cam_request_submit camera_hard_reset operator "finished") || fail "submit rc=$?"
+cam_request_claim || fail "claim rc=$?"
+cam_request_transition QUIESCING || fail "QUIESCING rc=$?"
+cam_request_transition RUNNING || fail "RUNNING rc=$?"
+cam_action_counter_begin camera_hard_reset "$fid" || fail "begin rc=$?"
+cam_action_counter_finish camera_hard_reset "$fid" FAILED 1 || fail "finish rc=$?"
+cam_request_transition FAILED || fail "FAILED rc=$?"
+cam_request_finish FAILED 1 || fail "request finish rc=$?"
+before=$(sha256sum < "$(_cr_history_file "$fid")")
+reboot_sim
+[ "$(sha256sum < "$(_cr_history_file "$fid")")" = "$before" ] || fail "the sweep rewrote a finished request"
+ok "a finished request is left as it is"
+
+echo '=== 10f: a same-boot daemon restart (/run removed, boot id kept) closes the request and the escalation reboots ==='
+# cam-operate.service 의 RuntimeDirectory 는 보존 지정이 없어 정지·실패 뒤 재시작 때 /run 이 비워진다.
+# boot id 는 그대로라 다음 시작 계획은 이 정리가 남긴 dirty 표시를 본다.
+fresh; cut_poll reboot_fallback
+svc=$(_cr_service_file)
+if [ -e "$svc" ]; then jq -c '.dirty=false' "$svc" > "$svc.tmp" && mv "$svc.tmp" "$svc" || fail "reset dirty"; fi
+{ printf '%s' "$DAEMON_PID (cam-operate) S"; for _ in $(seq 1 18); do printf ' 0'; done; printf ' 222 0 0\n'; } > "$PIM_CAMERA_PROC_ROOT/$DAEMON_PID/stat"
+rm -rf "$PIM_CAMERA_RUN_DIR"; start_daemon; cam_reconcile_interrupted || fail "startup sweep rc=$?"
+closed_interrupted "$TORN_ID" || fail "the same-boot restart did not close the request left FAILED without rc"
+jq -e '.dirty == true' "$svc" >/dev/null || fail "the sweep left no dirty mark: $(cat "$svc" 2>/dev/null)"
+prepare_sysfs 1 1; run_hard_reset operator
+reached_reboot || fail "after a same-boot restart the request still blocked the escalation (poll rc=$CELL_RC, counters $(counters))"
+fake_stat
+ok "a same-boot restart closes the request, marks the state dirty, and the escalation reboots"
+
+echo '=== 10g: liveness reads a gstapp_restart left FAILED without rc after a reboot and writes nothing ==='
+# _coc_fail_active 와 같은 순서: 전이(FAILED) 뒤 요청 finish 는 history·state 짝이 어긋나 거부된다.
+fresh; cut_finish gstapp_restart gstapp_restart SUCCEEDED 0
+cam_request_transition FAILED || fail "FAILED rc=$?"
+fin_rc=0; cam_request_finish FAILED 70 || fin_rc=$?
+[ "$fin_rc" -ne 0 ] || fail "fixture: the request finish was accepted"
+jq -e '.request.status=="FAILED" and .request.rc==null and .request.finished_at==null' "$(_cr_history_file "$TORN_ID")" >/dev/null \
+    || fail "fixture: the gstapp_restart request is not FAILED without rc"
+reboot_sim
+before=$(sha256sum < "$(_cr_state_file)")
+live_rc=0; out=$(_cl_gstapp_failures) || live_rc=$?
+{ [ "$live_rc" -eq 0 ] && [ "$out" = 0 ]; } || fail "liveness failures rc=$live_rc out=${out:-<empty>} want=0"
+[ "$(sha256sum < "$(_cr_state_file)")" = "$before" ] || fail "liveness wrote the state"
+ok "liveness reads 0 consecutive failures and writes nothing"
+
+echo '=== 10h: the per-file check decides on the fallback path, and an empty history file is still processed ==='
+# 목록 jq 가 실패하면(분석할 수 없는 파일) 모든 파일이 파일별 검사로 간다. 그 검사가 끝난 요청은 건너뛰고
+# finish 전 FAILED 는 닫는지 본다. 분석할 수 없는 파일은 이름 순서상 마지막이라 앞 파일이 먼저 처리된다.
+fresh; cut_poll reboot_fallback
+rm -rf "$PIM_CAMERA_RUN_DIR"; new_boot; start_daemon
+hdir="$PIM_CAMERA_STATE_DIR/recovery/history"
+jq -c '.request.rc=1 | .request.finished_at=1' "$(_cr_history_file "$TORN_ID")" > "$hdir/0000-finished.json" || fail "finished copy"
+printf '5\n' > "$hdir/zzzz-unparseable.json"
+if _cr_reconcile_terminal_files "$hdir" >/dev/null; then fail "fixture: the listing jq did not fail"; fi
+before=$(sha256sum < "$hdir/0000-finished.json")
+cam_reconcile_interrupted || true
+[ "$(sha256sum < "$hdir/0000-finished.json")" = "$before" ] || fail "the fallback rewrote a finished request"
+closed_interrupted "$TORN_ID" || fail "the fallback did not close the request left FAILED without rc"
+ok "on the fallback path a finished request is kept and the unfinished one is closed"
+fresh
+rm -f "$(_cr_service_file)"; mkdir -p "$hdir"; : > "$hdir/empty.json"
+cam_reconcile_interrupted || fail "sweep rc=$?"
+jq -e '.dirty == true' "$(_cr_service_file)" >/dev/null 2>&1 || fail "an empty history file was skipped as finished (no dirty mark)"
+ok "an empty history file is processed, not skipped as finished"
+
 echo "hard reset escalation: PASS"
