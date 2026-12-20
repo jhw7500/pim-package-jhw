@@ -815,7 +815,7 @@ cam_action_reboot_fallback() {
     return "$rc"
 }
 
-# 시작 검사 실패 로그에 붙일 그 행동 칸의 마지막 요청과 상태. 실패 경로에서만 부른다.
+# 시작 검사·finish 실패 로그에 붙일 그 행동 칸의 마지막 요청과 상태. 실패 경로에서만 부른다.
 _cra_counter_last() {
     local state
     state=$(cat "$(_cr_state_file)" 2>/dev/null) || { printf 'unreadable'; return 0; }
@@ -855,7 +855,13 @@ cam_execute_action_step() {
         _cra_log err "action FAILED: $action rc=$rc step=${PIM_CAMERA_FAILED_STEP:-<unnamed>} request=${PIM_CAMERA_REQUEST_ID:-?}"
         cam_action_counter_finish "$action" "$PIM_CAMERA_REQUEST_ID" FAILED "$rc"; finish_rc=$?
     fi
-    [ "$finish_rc" -eq 0 ] || return "$finish_rc"
+    if [ "$finish_rc" -ne 0 ]; then
+        # finish 가 실패하면(어떤 rc 든) 지금까지는 말없이 돌려줬다. 그 가운데 history 를 쓴 뒤 state
+        # 쓰기에서 끊긴 경우는 요청을 rc 없는 FAILED 로 남기고, 같은 부팅에서는 다음 요청 제출이 75 로
+        # 막히며 liveness 의 75 는 로그를 남기지 않아, 사유가 남는 곳은 이 줄뿐이다(이슈 #297).
+        _cra_log err "action=$action counter finish failed rc=$finish_rc request=${PIM_CAMERA_REQUEST_ID:-?} action_rc=$rc counter_last=$(_cra_counter_last "$action")"
+        return "$finish_rc"
+    fi
     return "$rc"
 }
 
