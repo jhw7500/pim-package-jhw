@@ -2,15 +2,20 @@
 # 실제 ARM64 dpkg와 임시 루트에서만 실행한다. 서비스와 의존성은 대역이다.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
-deb=${1:-"$root/release/pim-mp-1.0.0.15~rc1.deb"}
+deb=${1:-"$root/release/pim-mp-1.0.0.15-manual.deb"}
 test -f "$deb"
 extra=()
 # 후보 --rollback 기존DEB 복구DEB [installed|unpacked|half-configured]
+# 후보 --from 설치된DEB
 if [[ ${2:-} == --rollback ]]; then
     [[ $# == 4 || $# == 5 ]]
     test -f "$3" && test -f "$4"
     extra=(-v "$(realpath "$3"):/input/original.deb:ro" -v "$(realpath "$4"):/input/recovery.deb:ro"
            -e "ROLLBACK_STATE=${5:-installed}")
+elif [[ ${2:-} == --from ]]; then
+    [[ $# == 3 ]]
+    test -f "$3"
+    extra=(-v "$(realpath "$3"):/input/original.deb:ro")
 elif [[ $# == 3 ]]; then
     test -f "$2" && test -f "$3"
     extra=(-v "$(realpath "$2"):/input/wdt3.deb:ro" -v "$(realpath "$3"):/input/wdt4.deb:ro")
@@ -173,7 +178,7 @@ intact() {
     cmp before after
     echo "settings OK count=${#settings[@]}"
 }
-expected='1.0.0.15~rc1'
+expected=$(dpkg-deb -f "$subject" Version)
 if [[ -f /input/recovery.deb ]]; then
     subject=/input/recovery.deb
     begin_case wrong-origin
