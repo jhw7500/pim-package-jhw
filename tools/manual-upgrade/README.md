@@ -35,9 +35,11 @@ cis 서비스가 뜨지 않으므로 무선 장치를 확인한 뒤 재부팅한
    카메라와 SD 서비스 정지 중 오류가 나면 이미 멈춘 서비스의 복귀 여부를 확인한다.
    설치가 실패하면 재부팅 전에 로그와 dpkg 상태를 확인한다.
    설치 마지막의 실행 파일 sha256 확인이 실패하면 `pim-mp 1.0.0.15`가 half-configured로 남는다.
-   `dpkg --configure pim-mp`는 같은 확인을 다시 돌릴 뿐 파일을 다시 쓰지 않는다. 이 상태에서는 같은 수동 DEB로
-   다시 설치할 수 없고 1.0.0.15의 복구 DEB도 없다. 일반 DEB를 쓰지 말고 `sha256sum -c` 결과와 dpkg 상태를 기록한
-   채 장치를 그대로 둔다. 이 상태를 받는 수정 수동 DEB로 다시 설치한다.
+   `dpkg --configure pim-mp`는 같은 확인을 다시 돌릴 뿐 파일을 다시 쓰지 않는다. 1.0.0.15의 복구 DEB는 없다.
+   같은 수동 DEB 재설치는 시도하지 않는다. 설치는 거부되지만 되감기 뒤 dpkg 상태가 `install ok installed`로 바뀌고
+   `dpkg --audit` 경고도 사라져, 손상된 실행 파일이 그대로인데 정상처럼 보인다. 손상 여부는 dpkg 상태가 아니라
+   `(cd / && sha256sum -c opt/pim/etc/manual-upgrade.sha256)` 결과로 판단한다. 일반 DEB를 쓰지 말고 그 결과와 dpkg
+   상태를 기록한 채 장치를 그대로 둔다. 이 상태를 받는 수정 수동 DEB로 다시 설치한다.
 4. 설치 성공 후 `dpkg --audit`, 설정 대조 및 `(cd / && sha256sum -c opt/pim/etc/manual-upgrade.sha256)`을 확인한다.
    정상 재부팅 후 SSH, 실행 중인 VSD 버전, watchdog, SD 쓰기와 두 채널의 새 녹화 파일을 확인한다.
    재부팅 직후 `GET_UPDATE_STATUS`의 `UNKNOWN`은 설치 성공을 증명하지 않는다.
