@@ -40,6 +40,22 @@
 - **Relation to rc1.** The board-verified `1.0.0.15~rc1` deb (sha256 `bdca5486…`) predates the #276 and
   #297 fixes. The manual profile now builds 1.0.0.15, and rc1 devices can upgrade to it. The recovery DEB
   generator (`build_rollback.py`) stays specific to that rc1 deb.
+- **Installation check** (the development board used for rc1, 2026-12-21):
+  - `pim-mp-1.0.0.15-manual.deb` (sha256 `f9fe52d3676f…`), built with the manual profile from the same tree as
+    commit `88118c0`, was installed over `1.0.0.15~rc1` with `dpkg --force-confold -i`. Exit status 0, no
+    `dpkg --audit` output. Right after installation and after the reboot, the 39 preserved settings
+    (authentication, network, SSH, edgeconf and others) kept their content, mode and ownership. The 332
+    installed package files matched the deb; only the two conffiles that kept field values differed.
+  - After a normal reboot the package was `pim-mp 1.0.0.15 install ok installed`. The running VSD executable
+    matched the deb by hash, and `GET_INFO` returned 1.0.0.15. vsd-operate, watchdog, cam-operate and
+    sd-mount were active with 0 restarts. The watchdog daemon held `/dev/watchdog`. The marker file was
+    present, and WLAN was found, so `wlan_reboots` did not exist.
+  - Right after boot, MAX9296 preparation failures made the camera monitor run module_reload twice (first
+    ch2 and ch3, then ch0 and ch1). After that, the recordings of all four channels were HEVC 1920×1080,
+    60.0 s and 1,800 frames.
+  - Not done on the board: manual installation from 1.0.0.14 or 1.0.0.14+wdt4 (arm64 isolation tests only),
+    the regular deb or zip installation, and the #276 and #297 recovery paths (camera hard reset and
+    `reboot_fallback`).
 
 ## Unreleased (2026-12-14)
 
