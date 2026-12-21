@@ -147,6 +147,8 @@ classify_ctrl3() {
 # $1=level  $2=i2c adapter  $3=호출부 LINENO  $4=메시지  $5=CTRL3 원시값
 log_ctrl3() {
     local drv rx3 hint
+    # 이 줄은 매번 쓴다. 상태만 err 로 적어, 회복한 뒤 첫 debug OK 줄이 다시 찍히게 한다(bus_log_due).
+    bus_log_due "$2" err || :
     drv=$(cat "/sys/bus/i2c/devices/$2-0048/link_status" 2>/dev/null | tr -d '\n')
     rx3=$(read_rx3_links "$2")
     # 판별되면 기록해 두고, 모호해진 뒤에는 그 기록을 덧붙인다(lib/cam_state.sh).
@@ -159,17 +161,39 @@ log_ctrl3() {
 # 정상은 debug 라 기본 로그 레벨에서 사라진다. 그래서 다른 계층이 실패했을 때
 # (예: gstApp 이 채널을 못 띄웠을 때) "그 시점 링크는 정상이었나"를 확인할 방법이
 # 없다 — 정상 로그의 부재는 '정상이었다'의 증거가 아니라 '레벨에 걸러졌다'와
-# 구분되지 않는다. debug 는 그대로 두고 기록용 한 줄을 따로 남긴다.
+# 구분되지 않는다. debug 는 상태가 바뀔 때만 남기고(bus_log_due) 기록용 한 줄을 따로 남긴다.
 #
 # 매 호출 올리면 저널을 메워 정작 필요한 줄이 밀려난다. 버스별로 간격을 둔다.
 # RX3 는 읽지 않는다 — 정상일 때 i2c 를 더 태우지 않는다는 결정(위 주석)을 지킨다.
 # drv 는 sysfs 라 비용이 없어 함께 남긴다.
 OK_NOTICE_INTERVAL_SEC="${OK_NOTICE_INTERVAL_SEC:-300}"
 
+# 버스별로 마지막에 남긴 상태(ok|err|off)와 그 시각을 기억해, 바퀴마다 같은 줄(debug OK, disable)을
+# 다시 쓰지 않는다(#286 — 줄마다 logger 를 하나씩 띄운다). 이 스크립트는 바퀴마다 새로 뜨므로 셸
+# 변수가 아니라 $STATE_DIR 의 파일에 적는다. 상태가 바뀌었거나 같은 상태로 OK_NOTICE_INTERVAL_SEC 가
+# 지났으면 0 을 돌려주고 새 상태와 시각을 적는다. 그래서 BG 가 이 스크립트를 건너뛴 바퀴(드라이버
+# 끊김 등, err 가 적히지 않는다)나 BG 재시작 뒤에도 그 줄은 늦어도 간격 하나 안에 다시 찍힌다.
+# 시각은 선행 0 이 없는 숫자만 받는다 — 선행 0 값은 bash 산술에서 8진수 오류가 되고, 그 오류는 이
+# 스크립트의 바깥 if 블록을 통째로 끊는다. 상태 파일을 못 쓰면 매번 0 이 되어 예전처럼 매 바퀴 쓴다.
+# 읽기 재시도로 회복한 바퀴는 상태를 바꾸지 않는다. 그 바퀴의 info "recovered" 줄이 회복을 남기므로,
+# 직전 상태가 ok 였다면 다음 debug OK 줄은 간격이 지날 때까지 다시 쓰지 않는다.
+# $1=i2c adapter  $2=새 상태
+bus_log_due() {
+    local f="${STATE_DIR}/bus_log_state_$1" now=$EPOCHSECONDS prev='' ts=''
+    { IFS=' ' read -r prev ts < "$f"; } 2>/dev/null
+    [[ "$ts" =~ ^(0|[1-9][0-9]{0,17})$ ]] || ts=0
+    if [ "$prev" = "$2" ] && [ $((now - ts)) -ge 0 ] && [ $((now - ts)) -lt "$OK_NOTICE_INTERVAL_SEC" ]; then
+        return 1
+    fi
+    [ -d "$STATE_DIR" ] || mkdir -p "$STATE_DIR" 2>/dev/null
+    printf '%s %s\n' "$2" "$now" > "$f" 2>/dev/null
+    return 0
+}
+
 # $1=i2c adapter  $2=호출부 LINENO  $3=라벨  $4=CTRL3 원시값
 log_ok() {
     local f now ts drv
-    logger -p local0.debug "[CHK][$tag:$2] $3 OK"
+    bus_log_due "$1" ok && logger -p local0.debug "[CHK][$tag:$2] $3 OK"
     [ -d "$STATE_DIR" ] || mkdir -p "$STATE_DIR" 2>/dev/null || return 0
     f="${STATE_DIR}/ok_notice_ts_$1"
     now=$EPOCHSECONDS
@@ -210,10 +234,18 @@ else
     cam_ch3="false"
 fi
 
+# 두 채널이 다 꺼진 쌍의 버스는 읽지 않는다. 읽은 값은 아래 enable 분기에서만 쓰고, 꺼진 쌍은
+# disable 줄 하나로 끝난다(cam_chN 은 위에서 true·false 둘 중 하나로만 정해진다).
+cam01_res=""
+cam23_res=""
 #ch0/1 Des check
-cam01_res=$(i2ctransfer -f -y -a 2 w2@0x48 0x00 0x13 r1)
+if [[ "$cam_ch0" == *"$ENABLE_VAL"* ]] || [[ "$cam_ch1" == *"$ENABLE_VAL"* ]]; then
+    cam01_res=$(i2ctransfer -f -y -a 2 w2@0x48 0x00 0x13 r1)
+fi
 #ch2/3 Des check
-cam23_res=$(i2ctransfer -f -y -a 1 w2@0x48 0x00 0x13 r1)
+if [[ "$cam_ch2" == *"$ENABLE_VAL"* ]] || [[ "$cam_ch3" == *"$ENABLE_VAL"* ]]; then
+    cam23_res=$(i2ctransfer -f -y -a 1 w2@0x48 0x00 0x13 r1)
+fi
 
 #if [[ ! -s "$FILE_JSON" ]]; then
 #    logger -p local0.error "[CHK][$tag:$LINENO] Not Found $FILE_JSON"
@@ -344,7 +376,7 @@ elif [[ "$cam_ch0" == *"$DISABLE_VAL"* ]] && [[ "$cam_ch1" == *"$ENABLE_VAL"* ]]
             ;;
     esac
 else
-    logger -p local0.info "[CHK][$tag:$LINENO] CAM0 CAM1 disable"
+    if bus_log_due 2 off; then logger -p local0.info "[CHK][$tag:$LINENO] CAM0 CAM1 disable"; fi
 fi
 
 #CAM2,CAM3 ENABLE
@@ -461,6 +493,6 @@ elif [[ "$cam_ch2" == *"$DISABLE_VAL"* ]] && [[ "$cam_ch3" == *"$ENABLE_VAL"* ]]
             ;;
     esac
 else
-    logger -p local0.info "[CHK][$tag:$LINENO] CAM2 CAM3 disable"
+    if bus_log_due 1 off; then logger -p local0.info "[CHK][$tag:$LINENO] CAM2 CAM3 disable"; fi
 fi
 #fi

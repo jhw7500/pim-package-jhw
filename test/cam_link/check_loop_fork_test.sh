@@ -87,6 +87,8 @@ mk_copy() {
     grep -qF -- "$want" "$dst" || { echo "치환 실패: $(basename "$src") — $want" >&2; exit 1; }
 }
 flag_state() { [ -e "$FLAGS/$1" ] && printf Y || printf N; }
+# 카메라 오류 표시(err_cam*) 파일 수
+cam_flag_count() { local f n=0; for f in "$FLAGS"/err_cam*; do [ -e "$f" ] && n=$((n + 1)); done; printf '%s' "$n"; }
 # 표시 파일의 첫 줄이 "YYYY-MM-DD HH:MM:SS,mmm<꼬리>" 이고 그 시각이 지금(로컬 시간)과 5초 안인지 본다.
 # $1=설명 $2=파일 $3=꼬리(고정 문자열)
 ts_check() {
@@ -220,6 +222,51 @@ cpu_case "95.0도 다시(표시 내용 확인용)" 95000 "1/Y"
 ts_check "온도 오류 표시의 시각 형식" "$FLAGS/err_cpu_temp.log" " CPU TEMP ERR"
 
 echo
+echo "=== BG 의 cpu_temp_below_max — chk_cpu_temp.sh 가 아무것도 안 할 값에서만 건너뛴다 (#286) ==="
+t_extract_func "$PIM_BIN/BG_Check_for_pim.sh" cpu_temp_below_max "$WORK/f_temp" || exit 1
+# shellcheck disable=SC1090,SC1091
+source "$WORK/f_temp"
+bg_file=$(sed -n 's/^CPU_TEMP_FILE="\(.*\)"$/\1/p' "$PIM_BIN/BG_Check_for_pim.sh")
+bg_max=$(sed -n 's/^CPU_TEMP_MAX=\([0-9][0-9]*\)$/\1/p' "$PIM_BIN/BG_Check_for_pim.sh")
+sc_file=$(sed -n 's/^THERMAL_TEMP_FILE="\(.*\)"$/\1/p' "$PIM_BIN/chk_cpu_temp.sh")
+sc_max=$(sed -n 's/^MAX_CPU_TEMP=\([0-9][0-9]*\)$/\1/p' "$PIM_BIN/chk_cpu_temp.sh")
+if [ -n "$bg_file" ] && [ -n "$bg_max" ]; then
+    t_eq "센서 파일·한계가 chk_cpu_temp.sh 와 같다" "$bg_file/$bg_max" "$sc_file/$sc_max"
+else
+    t_bad "BG 의 CPU_TEMP_FILE·CPU_TEMP_MAX 를 찾지 못했다"
+fi
+# shellcheck disable=SC2034  # 위에서 source 한 cpu_temp_below_max 가 읽는다
+CPU_TEMP_FILE="$WORK/temp_in" CPU_TEMP_MAX=$bg_max
+# $1=센서 값("-"면 파일 없음). 결과: BG 가 건너뛰면 S, 스크립트를 부르면 C
+temp_pick() {
+    rm -f "$WORK/temp_in"
+    [ "$1" = "-" ] || printf '%s\n' "$1" > "$WORK/temp_in"
+    if cpu_temp_below_max 2>"$WORK/temp_err"; then printf S; else printf C; fi
+}
+picks=""
+for v in 58000 84999 85000 95000 -5000 0 "" - 085000 -0 " 65000" 999999999 1000000000 abc; do
+    picks="$picks$(temp_pick "$v")"
+done
+t_eq "건너뛸 값과 스크립트에 맡길 값" "$picks" "SSCCSSCCCCCCCC"
+temp_pick 085000 > /dev/null
+t_eq "선행 0 값에서 산술 오류를 내지 않는다(stderr)" "$(< "$WORK/temp_err")" ""
+printf '65000\n' > "$WORK/temp_in"; : > "$CALLS"
+strict cpu_temp_below_max
+t_eq "65도: 건너뛰고 띄운 명령 없음" "$RC/$(calls)" "0/"
+# 건너뛴 값이면 스크립트도 아무것도 하지 않고 끝나야 한다(exit 0, 표시 없음, /tmp/temp 를 안 씀).
+skip_bad=0
+for v in 58000 84999 -5000 0 -999999999 1 84000; do
+    [ "$(temp_pick "$v")" = S ] || continue
+    rm -f "$FLAGS"/err_* "$WORK/last_temp"; : > "$CALLS"
+    run_script "$WORK/cpu.sh"
+    if [ "$RC/$(flag_state err_cpu_temp.log)/$([ -e "$WORK/last_temp" ] && echo Y || echo N)" != "0/N/N" ]; then
+        skip_bad=$((skip_bad + 1)); echo "    다름: [$v] $RC"
+    fi
+done
+: > "$CALLS"; rm -f "$FLAGS"/err_*
+t_eq "건너뛴 값마다 스크립트도 아무 일 없이 끝난다(다른 건수)" "$skip_bad" "0"
+
+echo
 echo "=== chk_voltage.sh — 판정(20.4 초과 27.6 미만)과 띄운 명령 ==="
 mk_copy "$PIM_BIN/chk_voltage.sh" "$WORK/volt.sh" "MCP_TRUST_TOOL=\"$STUB/mcp_trust_test\"" \
     -e "s#^FLAG_PATH=\"/tmp\"#FLAG_PATH=\"$FLAGS\"#" \
@@ -276,9 +323,20 @@ echo "=== chk_sd_mount.sh / chk_eth1.sh — 띄운 명령 ==="
 mkdir -p "$WORK/sd/test"
 mk_copy "$PIM_BIN/chk_sd_mount.sh" "$WORK/sd.sh" "folder=$WORK/sd/test" \
     -e "s#^FLAG_PATH=\"/tmp\"#FLAG_PATH=\"$FLAGS\"#" \
-    -e "s#^folder=/mnt/sd_cam/test#folder=$WORK/sd/test#"
+    -e "s#^folder=/mnt/sd_cam/test#folder=$WORK/sd/test#" \
+    -e "s#^PROC_MOUNTS=/proc/mounts#PROC_MOUNTS=$WORK/mounts#"
+grep -qxF "PROC_MOUNTS=$WORK/mounts" "$WORK/sd.sh" || { echo "치환 실패: chk_sd_mount.sh — PROC_MOUNTS" >&2; exit 1; }
+# 마운트 확인은 df 없이 마운트 표의 첫 칸을 본다(#286). 이름이 앞부분만 같은 장치는 마운트가 아니다.
+printf '%s\n' "sysfs /sys sysfs rw 0 0" "/dev/mmcblk1p10 /mnt/other vfat rw 0 0" > "$WORK/mounts"
 run_script "$WORK/sd.sh"
-t_eq "SD 정상: 마운트 확인 df 와 시험 파일 rm" "$RC/$(flag_state err_sdcard.log)/$(calls)" "0/N/df*1 rm*1"
+t_eq "SD 장치가 마운트 표에 없음(비슷한 이름만): 오류와 기록 한 줄" "$RC/$(flag_state err_sdcard.log)/$(calls)" "1/Y/logger*1"
+rm -f "$FLAGS"/err_* "$WORK/mounts"
+run_script "$WORK/sd.sh"
+t_eq "마운트 표를 못 읽음: 오류와 기록 한 줄" "$RC/$(flag_state err_sdcard.log)/$(calls)" "1/Y/logger*1"
+rm -f "$FLAGS"/err_*
+printf '%s\n' "sysfs /sys sysfs rw 0 0" "/dev/mmcblk1p10 /mnt/other vfat rw 0 0" "/dev/mmcblk1p1 $WORK/sd vfat rw,dirsync 0 0" > "$WORK/mounts"
+run_script "$WORK/sd.sh"
+t_eq "SD 정상: 마운트 확인은 띄운 명령 없이, 시험 파일 rm" "$RC/$(flag_state err_sdcard.log)/$(calls)" "0/N/rm*1"
 [ -e "$WORK/sd/test/sd_write_test" ] && t_bad "SD 쓰기 시험 파일이 남았다" || t_ok "SD 쓰기 시험 파일을 만들었다 지운다"
 printf keep > "$WORK/sd/target"; ln -s "$WORK/sd/target" "$WORK/sd/test/sd_write_test"
 run_script "$WORK/sd.sh"
@@ -289,13 +347,22 @@ run_script "$WORK/sd.sh"
 if [ "$(id -u)" -eq 0 ]; then
     echo "  SKIP SD 쓰기 실패 분기 — root 로는 쓰기 실패를 만들 수 없다(통과 수에 넣지 않음)"; : > "$CALLS"
 else
-    t_eq "SD 에 못 쓰면 오류" "$RC/$(flag_state err_sdcard.log)/$(calls)" "1/Y/df*1"
+    t_eq "SD 에 못 쓰면 오류" "$RC/$(flag_state err_sdcard.log)/$(calls)" "1/Y/"
     ts_check "SD 오류 표시의 시각 형식" "$FLAGS/err_sdcard.log" " SDCARD MNT ERR"
 fi
 chmod 755 "$WORK/sd/test"; rm -f "$FLAGS"/err_*
 mk_copy "$PIM_BIN/chk_eth1.sh" "$WORK/eth1.sh" "FLAG_PATH=\"$FLAGS\"" -e "s#^FLAG_PATH=\"/tmp\"#FLAG_PATH=\"$FLAGS\"#"
+rm -f "$FLAGS/ping_err_cnt"
 run_script "$WORK/eth1.sh" false 198.51.100.10 2
-t_eq "이더넷 ping 꺼짐: 상태 파일 rm 만" "$RC/$(calls)" "0/rm*1"
+t_eq "이더넷 ping 꺼짐, 지울 상태 파일 없음: 띄운 명령 없음" "$RC/$(calls)" "0/"
+echo 3 > "$FLAGS/ping_err_cnt"; : > "$FLAGS/err_eth1.log"
+run_script "$WORK/eth1.sh" false 198.51.100.10 2
+t_eq "이더넷 ping 꺼짐, 상태 파일 있음: rm 한 번으로 둘 다 지운다" \
+     "$RC/$(flag_state ping_err_cnt)$(flag_state err_eth1.log)/$(calls)" "0/NN/rm*1"
+ln -s "$WORK/nowhere" "$FLAGS/err_eth1.log"
+run_script "$WORK/eth1.sh" false 198.51.100.10 2
+[ -L "$FLAGS/err_eth1.log" ] && left=Y || left=N
+t_eq "이더넷 ping 꺼짐, 끊긴 링크만 있음: 지운다" "$RC/$left/$(calls)" "0/N/rm*1"
 run_script "$WORK/eth1.sh" true 198.51.100.10 0; : > "$CALLS"
 ts_check "이더넷 오류 표시의 시각 형식" "$FLAGS/err_eth1.log" " ETH1 198.51.100.10 PING ERR"
 rm -f "$FLAGS"/err_* "$FLAGS/ping_err_cnt"
@@ -350,9 +417,30 @@ echo
 echo "=== chk_cam_connect.sh — 정상일 때 띄운 명령과 CTRL3 값 추출 ==="
 mk_copy "$PIM_BIN/chk_cam_connect.sh" "$WORK/conn.sh" "FLAG_PATH=\"$FLAGS\"" -e "s#^FLAG_PATH=\"/tmp\"#FLAG_PATH=\"$FLAGS\"#"
 rm -rf "$STATE_DIR"
-run_script "$WORK/conn.sh" 10; : > "$CALLS"     # 첫 실행은 상태 폴더를 만들고 정상 기록을 한 줄 남긴다
+run_script "$WORK/conn.sh" 10; : > "$CALLS"     # 첫 실행은 상태 폴더를 만들고 정상 기록(debug·notice)을 남긴다
 run_script "$WORK/conn.sh" 10
-t_eq "ch1·ch3 정상: 버스마다 읽기 한 번과 debug 기록 한 줄" "$RC/$(ls "$FLAGS" | grep -c '^err_cam')/$(calls)" "0/0/i2ctransfer*2 logger*2"
+t_eq "ch1·ch3 정상, 같은 상태의 다음 바퀴: 버스마다 읽기 한 번, debug 줄은 다시 쓰지 않는다(#286)" \
+     "$RC/$(cam_flag_count)/$(calls)" "0/0/i2ctransfer*2"
+rec_fake i2ctransfer 'echo "Error: Read failed" >&2; exit 1'
+run_script "$WORK/conn.sh" 10; : > "$CALLS"; rm -f "$FLAGS"/err_*
+rec_fake i2ctransfer 'echo 0xda'
+run_script "$WORK/conn.sh" 10
+t_eq "오류 뒤 정상으로 돌아오면 debug 줄을 다시 쓴다" "$RC/$(cam_flag_count)/$(calls)" "0/0/i2ctransfer*2 logger*2"
+export OK_NOTICE_INTERVAL_SEC=0
+run_script "$WORK/conn.sh" 10
+t_eq "간격이 지나면 같은 상태라도 다시 쓴다(간격 0: debug·notice 각 버스)" "$RC/$(calls)" "0/cat*2 i2ctransfer*2 logger*4 tr*2"
+unset OK_NOTICE_INTERVAL_SEC
+rm -rf "$STATE_DIR"
+run_script "$WORK/conn.sh" 2
+t_eq "ch1 만(ch2·ch3 쌍은 꺼짐), 첫 바퀴: 꺼진 버스는 읽지 않고 debug·notice·disable 한 줄씩" \
+     "$RC/$(calls)" "0/cat*1 i2ctransfer*1 logger*3 mkdir*1 tr*1"
+run_script "$WORK/conn.sh" 2
+t_eq "ch1 만, 다음 바퀴: 읽기 한 번뿐(disable 줄도 다시 쓰지 않는다)" "$RC/$(calls)" "0/i2ctransfer*1"
+printf 'ok 0189\n' > "$STATE_DIR/bus_log_state_2"
+run_script "$WORK/conn.sh" 2
+t_eq "상태 파일 시각에 선행 0 이 있으면 산술 오류 없이 다시 쓴다" "$RC/$(cam_flag_count)/$(calls)" "0/0/i2ctransfer*1 logger*1"
+[[ $(< "$STATE_DIR/bus_log_state_2") =~ ^ok\ [1-9][0-9]*$ ]] && fixed=Y || fixed=N
+t_eq "그 뒤 상태 파일을 새 시각으로 고친다" "$fixed" "Y"
 rm -rf "$STATE_DIR"
 t_extract_func "$PIM_BIN/chk_cam_connect.sh" parse_ctrl3 "$WORK/f_parse" || exit 1
 # 예전 추출식(grep -oE … | head -1)을 기준으로 삼아 같은 토큰을 뽑는지 대조한다.
@@ -385,5 +473,16 @@ abs=$(grep -nE '(^|[^[:alnum:]_./-])/(usr/)?s?bin/(date|basename|bc|cat|tr|grep|
     "$PIM_BIN/BG_Check_for_pim.sh" "$PIM_BIN/chk_wifi.sh" "$PIM_BIN/chk_cam_connect.sh" "$PIM_BIN/chk_cpu_temp.sh" \
     "$PIM_BIN/chk_sd_mount.sh" "$PIM_BIN/chk_eth1.sh" "$PIM_BIN/chk_voltage.sh" "$PIM_LIB/cam_state.sh" || true)
 t_eq "절대 경로 호출 줄 수" "$(printf '%s' "$abs" | grep -c .)" "0"
+
+echo
+echo "=== BG 루프가 서브셸·헬퍼 없이 부르는 줄 (#286) ==="
+# 명령 치환 서브셸과 헬퍼 생략은 위 스텁 기록에 보이지 않으므로 줄 모양으로 고정한다.
+BGF="$PIM_BIN/BG_Check_for_pim.sh"
+t_eq "drv_ready_mask 를 명령 치환 없이 부른다" \
+     "$(grep -cxE '[[:space:]]*drv_ready_mask' "$BGF")/$(grep -c '\$(drv_ready_mask)' "$BGF")" "1/0"
+t_eq "err_cam_chs 를 명령 치환 없이 부른다" \
+     "$(grep -cxE '[[:space:]]*err_cam_chs' "$BGF")/$(grep -c '\$(err_cam_chs)' "$BGF")" "1/0"
+t_eq "온도는 미리 보고 필요할 때만 chk_cpu_temp.sh 를 띄운다" \
+     "$(grep -cxF '    cpu_temp_below_max || /opt/pim/bin/chk_cpu_temp.sh 2>/dev/null' "$BGF")/$(grep -cxF '    /opt/pim/bin/chk_cpu_temp.sh 2>/dev/null' "$BGF")" "1/0"
 
 t_summary "점검 루프 외부 명령"

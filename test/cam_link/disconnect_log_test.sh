@@ -32,15 +32,43 @@ t_eq "0xf → 전 채널"     "$(mask_to_chs 15)" "ch0 ch1 ch2 ch3"
 t_eq "0x9 → ch0 ch3"     "$(mask_to_chs 9)"  "ch0 ch3"
 
 echo
-echo "=== err_cam_chs — 플래그 파일이 있는 채널 ==="
+echo "=== err_cam_chs — 플래그 파일이 있는 채널을 전역 err_chs 에 ==="
 FLAG_PATH="$WORK/flags"; mkdir -p "$FLAG_PATH"
-t_eq "플래그 없음" "$(err_cam_chs)" ""
+# 루프는 명령 치환 없이 err_cam_chs 를 부르고 err_chs 를 읽는다(#286). 시험은 그 값을 꺼내 본다.
+chs() { err_cam_chs; printf '%s' "$err_chs"; }
+t_eq "플래그 없음" "$(chs)" ""
 : > "$FLAG_PATH/err_cam1.log"
-t_eq "ch1 만"      "$(err_cam_chs)" "ch1"
+t_eq "ch1 만"      "$(chs)" "ch1"
+t_eq "출력은 내지 않는다(전역으로만 넘긴다)" "$(err_cam_chs)" ""
 : > "$FLAG_PATH/err_cam3.log"
-t_eq "ch1 ch3"     "$(err_cam_chs)" "ch1 ch3"
+t_eq "ch1 ch3"     "$(chs)" "ch1 ch3"
+err_chs=stale; err_cam_chs
+t_eq "같은 셸의 err_chs 를 고친다" "$err_chs" "ch1 ch3"
 rm -f "$FLAG_PATH"/err_cam*.log
-t_eq "다시 없음"   "$(err_cam_chs)" ""
+t_eq "다시 없음"   "$(chs)" ""
+
+echo
+echo "=== drv_ready_mask — 준비된 버스의 마스크를 전역 drv_ready 에 ==="
+t_extract_func "$PIM_BIN/BG_Check_for_pim.sh" drv_ready_mask "$WORK/f4" || exit 1
+# shellcheck disable=SC1090
+source "$WORK/f4"
+# $1=설명 $2=cam_ch_bit $3=i2c2 원시값 $4=i2c1 원시값 $5=기대 마스크
+run_r() {
+    local out
+    cam_ch_bit=$2; drv_ready=stale
+    # shellcheck disable=SC2034  # 위에서 source 한 drv_ready_mask 가 읽는다
+    drv_raw_i2c2=$3 drv_raw_i2c1=$4
+    out=$(drv_ready_mask)
+    drv_ready_mask
+    t_eq "$1" "$drv_ready/[$out]" "$5/[]"
+}
+run_r "전 버스 준비(15)"                       15  0  0 15
+run_r "i2c2 미초기화 → ch2·ch3 만"             15 -1  0 12
+run_r "i2c1 미초기화 → ch0·ch1 만"             15  0 -1 3
+run_r "둘 다 미초기화 → 0"                     15 -1 -1 0
+run_r "쓰는 채널만(ch1·ch3=10), i2c1 미초기화" 10  0 -1 2
+run_r "읽기 실패(빈 값)는 미초기화가 아니다"    5 "" "" 5
+run_r "하위 4비트만 쓴다(31)"                  31  0  0 15
 
 echo
 echo "=== check_driver_disconnect — 채널 마스크를 전역으로 넘기는가 ==="
@@ -54,7 +82,7 @@ run_d() {
     rm -f "$FLAG_PATH"/err_cam*.log
     drv_disconnect_mask=-1; drv_mask_i2c2=-1; drv_mask_i2c1=-1
     check_driver_disconnect && rc=0 || rc=1
-    t_eq "$1" "rc=$rc chs=[$(mask_to_chs "$drv_disconnect_mask")] flags=[$(err_cam_chs)]" \
+    t_eq "$1" "rc=$rc chs=[$(mask_to_chs "$drv_disconnect_mask")] flags=[$(chs)]" \
               "rc=$5 chs=[$6] flags=[$6]"
 }
 
