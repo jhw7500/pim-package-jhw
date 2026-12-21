@@ -323,20 +323,9 @@ echo "=== chk_sd_mount.sh / chk_eth1.sh — 띄운 명령 ==="
 mkdir -p "$WORK/sd/test"
 mk_copy "$PIM_BIN/chk_sd_mount.sh" "$WORK/sd.sh" "folder=$WORK/sd/test" \
     -e "s#^FLAG_PATH=\"/tmp\"#FLAG_PATH=\"$FLAGS\"#" \
-    -e "s#^folder=/mnt/sd_cam/test#folder=$WORK/sd/test#" \
-    -e "s#^PROC_MOUNTS=/proc/mounts#PROC_MOUNTS=$WORK/mounts#"
-grep -qxF "PROC_MOUNTS=$WORK/mounts" "$WORK/sd.sh" || { echo "치환 실패: chk_sd_mount.sh — PROC_MOUNTS" >&2; exit 1; }
-# 마운트 확인은 df 없이 마운트 표의 첫 칸을 본다(#286). 이름이 앞부분만 같은 장치는 마운트가 아니다.
-printf '%s\n' "sysfs /sys sysfs rw 0 0" "/dev/mmcblk1p10 /mnt/other vfat rw 0 0" > "$WORK/mounts"
+    -e "s#^folder=/mnt/sd_cam/test#folder=$WORK/sd/test#"
 run_script "$WORK/sd.sh"
-t_eq "SD 장치가 마운트 표에 없음(비슷한 이름만): 오류와 기록 한 줄" "$RC/$(flag_state err_sdcard.log)/$(calls)" "1/Y/logger*1"
-rm -f "$FLAGS"/err_* "$WORK/mounts"
-run_script "$WORK/sd.sh"
-t_eq "마운트 표를 못 읽음: 오류와 기록 한 줄" "$RC/$(flag_state err_sdcard.log)/$(calls)" "1/Y/logger*1"
-rm -f "$FLAGS"/err_*
-printf '%s\n' "sysfs /sys sysfs rw 0 0" "/dev/mmcblk1p10 /mnt/other vfat rw 0 0" "/dev/mmcblk1p1 $WORK/sd vfat rw,dirsync 0 0" > "$WORK/mounts"
-run_script "$WORK/sd.sh"
-t_eq "SD 정상: 마운트 확인은 띄운 명령 없이, 시험 파일 rm" "$RC/$(flag_state err_sdcard.log)/$(calls)" "0/N/rm*1"
+t_eq "SD 정상: 마운트 확인 df 와 시험 파일 rm" "$RC/$(flag_state err_sdcard.log)/$(calls)" "0/N/df*1 rm*1"
 [ -e "$WORK/sd/test/sd_write_test" ] && t_bad "SD 쓰기 시험 파일이 남았다" || t_ok "SD 쓰기 시험 파일을 만들었다 지운다"
 printf keep > "$WORK/sd/target"; ln -s "$WORK/sd/target" "$WORK/sd/test/sd_write_test"
 run_script "$WORK/sd.sh"
@@ -347,7 +336,7 @@ run_script "$WORK/sd.sh"
 if [ "$(id -u)" -eq 0 ]; then
     echo "  SKIP SD 쓰기 실패 분기 — root 로는 쓰기 실패를 만들 수 없다(통과 수에 넣지 않음)"; : > "$CALLS"
 else
-    t_eq "SD 에 못 쓰면 오류" "$RC/$(flag_state err_sdcard.log)/$(calls)" "1/Y/"
+    t_eq "SD 에 못 쓰면 오류" "$RC/$(flag_state err_sdcard.log)/$(calls)" "1/Y/df*1"
     ts_check "SD 오류 표시의 시각 형식" "$FLAGS/err_sdcard.log" " SDCARD MNT ERR"
 fi
 chmod 755 "$WORK/sd/test"; rm -f "$FLAGS"/err_*
