@@ -10,6 +10,11 @@ _cr_owner_file() { printf '%s/owner.json' "$PIM_CAMERA_RUN_DIR"; }
 _cr_recovery_dir() { printf '%s/recovery' "$PIM_CAMERA_RUN_DIR"; }
 _cr_pending_file() { printf '%s/pending.json' "$(_cr_recovery_dir)"; }
 _cr_active_file() { printf '%s/active.json' "$(_cr_recovery_dir)"; }
+# 감시 루프가 바퀴마다 지나는 자리는 명령 치환 서브셸 없이 printf -v 로 경로를 받는다(#286).
+# 만드는 문자열은 위 함수와 같다. 위 함수는 그대로 두고, 다른 호출처도 지금처럼 그것을 부른다.
+_cr_owner_file_into() { printf -v "$1" '%s/owner.json' "$PIM_CAMERA_RUN_DIR"; }
+_cr_pending_file_into() { printf -v "$1" '%s/recovery/pending.json' "$PIM_CAMERA_RUN_DIR"; }
+_cr_active_file_into() { printf -v "$1" '%s/recovery/active.json' "$PIM_CAMERA_RUN_DIR"; }
 _cr_result_file() { printf '%s/results/%s.json' "$(_cr_recovery_dir)" "$1"; }
 _cr_state_file() { printf '%s/recovery/state.json' "$PIM_CAMERA_STATE_DIR"; }
 _cr_monitor_wait_file() { printf '%s/monitor_wait.pid' "$PIM_CAMERA_RUN_DIR"; }
@@ -33,6 +38,19 @@ _cr_proc_start() {
     [ $# -ge 20 ] || return 1
     printf '%s\n' "${20}"
 }
+# _cr_proc_start 와 같은 값을 $1 이름의 변수로 넘긴다(감시 루프용, #286). cat 과 명령 치환 대신 내장 read 로
+# 파일 끝까지 읽는다(-d ''). 끝의 줄바꿈은 아래 단어 분할이 버리므로, 필드를 나누는 방식과 결과는 위와 같다.
+# 실패하면 변수를 비우고 1 을 돌려준다 — 위 함수를 $(…) 로 받던 자리의 값·종료 상태와 같다.
+_cr_proc_start_into() {
+    local _cr_ps_stat='' _cr_ps_tail
+    printf -v "$1" '%s' ''
+    { IFS= read -r -d '' _cr_ps_stat < "$PIM_CAMERA_PROC_ROOT/$2/stat"; } 2>/dev/null || :
+    [ -n "$_cr_ps_stat" ] || return 1
+    _cr_ps_tail=${_cr_ps_stat##*) }
+    set -- "$1" $_cr_ps_tail
+    [ $# -ge 21 ] || return 1
+    printf -v "$1" '%s' "${21}"
+}
 
 # python3 를 띄워 fsync 하던 것을 coreutils sync 로 바꾼다. sync FILE 은
 # coreutils 8.24+ 에서 해당 파일에 fsync(2) 를 호출하므로 의미가 같다.
@@ -51,7 +69,9 @@ _cr_remove() { local dir; dir=$(dirname "$1"); rm -f "$1" && _cr_fsync_dir "$dir
 _cr_move() { mv "$1" "$2" && _cr_fsync_dir "$(dirname "$2")"; }
 _cr_lock_call() {
     local fd rc
-    mkdir -p "$PIM_CAMERA_RUN_DIR" || return 70
+    # 감시 루프가 바퀴마다 지나므로 폴더가 이미 있으면 mkdir 을 띄우지 않는다(#286). 폴더가 아닌 것이
+    # 그 자리에 있으면 예전처럼 mkdir -p 가 실패해 70 이다.
+    [ -d "$PIM_CAMERA_RUN_DIR" ] || mkdir -p "$PIM_CAMERA_RUN_DIR" || return 70
     exec {fd}>"$PIM_CAMERA_RUN_DIR/recovery.lock" || return 70
     flock -n "$fd" || { exec {fd}>&-; return 75; }
     "$@"; rc=$?; flock -u "$fd"; exec {fd}>&-; return "$rc"
@@ -269,12 +289,13 @@ _cr_owner_matches_exported_context() {
 _CR_LIFECYCLE_KEY=""
 _CR_LIFECYCLE_VAL=""
 _cr_load_owner_lifecycle() {
-    local stamp
-    stamp=$(stat -c '%d:%i:%s:%y' "$(_cr_owner_file)" 2>/dev/null) || stamp=""
+    local stamp owner_file
+    _cr_owner_file_into owner_file
+    stamp=$(stat -c '%d:%i:%s:%y' "$owner_file" 2>/dev/null) || stamp=""
     if [ -n "$stamp" ] && [ "$stamp" = "$_CR_LIFECYCLE_KEY" ]; then
         return 0
     fi
-    _CR_LIFECYCLE_VAL=$(jq -r '.lifecycle // empty' "$(_cr_owner_file)" 2>/dev/null) || return 1
+    _CR_LIFECYCLE_VAL=$(jq -r '.lifecycle // empty' "$owner_file" 2>/dev/null) || return 1
     _CR_LIFECYCLE_KEY=$stamp
 }
 cam_owner_assert() { local owner; owner=$(_cr_owner_json); _cr_owner_snapshot_live "$owner" "${1:-}" "${2:-}"; }

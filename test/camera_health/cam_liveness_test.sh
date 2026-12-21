@@ -31,7 +31,8 @@ ORD_TEMPLATE="$ROOT/dist/pim/opt/pim/config/ord_vcm_conf.json"
 DAEMON_PID=4242
 PIM_CAMERA_REAL_JQ=$(command -v jq)
 PIM_CAMERA_REAL_CAT=$(command -v cat)
-export PIM_CAMERA_REAL_JQ PIM_CAMERA_REAL_CAT PIM_CAMERA_JQ_LOG="$WORK/jq-calls"
+PIM_CAMERA_REAL_MKDIR=$(command -v mkdir)
+export PIM_CAMERA_REAL_JQ PIM_CAMERA_REAL_CAT PIM_CAMERA_REAL_MKDIR PIM_CAMERA_JQ_LOG="$WORK/jq-calls"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 expect_rc() { local wanted=$1; shift; set +e; "$@"; local got=$?; set -e; [ "$got" -eq "$wanted" ] || fail "expected rc=$wanted got=$got: $*"; }
@@ -129,6 +130,11 @@ reset_case() {
     _CL_BG_ATTEMPTS=0
     _CL_BG_SCAN_ERROR=0
     _CL_BG_ABSENT_LOGGED=0
+    _CL_BG_CACHE_PID=''
+    _CL_BG_CACHE_START=''
+    _CL_BG_CACHE_PATH=''
+    # shellcheck disable=SC2034  # read by _cl_bg_tick in cam_liveness.sh
+    CAM_BG_CHECKER_FIRST_RECORD=''
     export PIM_CAMERA_BG_CHECKER="$WORK/stub/bg_checker.sh"
     printf 'boot-a\n' > "$PIM_CAMERA_BOOT_ID_FILE"
     : > "$PIM_CAMERA_CALL_LOG"
@@ -269,6 +275,14 @@ printf 'cat %s\n' "$*" >> "$WORK/cat-calls"
 exec "$PIM_CAMERA_REAL_CAT" "$@"
 SH
 chmod +x "$WORK/catstub/cat"
+# Same idea for mkdir, to prove a warm iteration leaves the existing run dir alone.
+mkdir -p "$WORK/mkdirstub"
+cat > "$WORK/mkdirstub/mkdir" <<'SH'
+#!/bin/sh
+printf 'mkdir %s\n' "$*" >> "$WORK/mkdir-calls"
+exec "$PIM_CAMERA_REAL_MKDIR" "$@"
+SH
+chmod +x "$WORK/mkdirstub/mkdir"
 chmod +x "$WORK/stub"/*
 export WORK PATH="$WORK/stub:$PATH"
 
@@ -306,6 +320,37 @@ cold_jq_spawns=$(wc -l < "$PIM_CAMERA_JQ_LOG")
 expect_rc 1 cam_monitor_control_iteration monitor_config_reload
 warm_jq_spawns=$(wc -l < "$PIM_CAMERA_JQ_LOG")
 [ "$warm_jq_spawns" -eq "$cold_jq_spawns" ] || fail 'warm monitor iteration spawned periodic jq'
+# 데운 바퀴는 경로·프로세스 시작 시각을 위해 서브셸을 띄우지 않고, boot_id 를 cat 으로 읽지 않고,
+# 이미 있는 실행 폴더에 mkdir 을 띄우지 않고, BG 를 /proc 전수 검사로 다시 찾지 않는다(#286).
+# 경로 함수와 _cr_proc_start 는 $(…) 로 불리던 자리이므로 호출 수로 세고, cat·mkdir 은 PATH 스텁으로
+# exec 를 센다. 감싼 함수는 원래 함수를 그대로 부르므로 판정은 바뀌지 않는다.
+: > "$WORK/hot-calls"; : > "$WORK/cat-calls"; : > "$WORK/mkdir-calls"
+eval "$(declare -f _cr_owner_file | sed '1s/_cr_owner_file/_cr_owner_file_real286/')"
+eval "$(declare -f _cr_pending_file | sed '1s/_cr_pending_file/_cr_pending_file_real286/')"
+eval "$(declare -f _cr_active_file | sed '1s/_cr_active_file/_cr_active_file_real286/')"
+eval "$(declare -f _cr_proc_start | sed '1s/_cr_proc_start/_cr_proc_start_real286/')"
+eval "$(declare -f cam_bg_checker_records | sed '1s/cam_bg_checker_records/cam_bg_checker_records_real286/')"
+_cr_owner_file() { printf '_cr_owner_file\n' >> "$WORK/hot-calls"; _cr_owner_file_real286 "$@"; }
+_cr_pending_file() { printf '_cr_pending_file\n' >> "$WORK/hot-calls"; _cr_pending_file_real286 "$@"; }
+_cr_active_file() { printf '_cr_active_file\n' >> "$WORK/hot-calls"; _cr_active_file_real286 "$@"; }
+_cr_proc_start() { printf '_cr_proc_start\n' >> "$WORK/hot-calls"; _cr_proc_start_real286 "$@"; }
+cam_bg_checker_records() { printf 'cam_bg_checker_records\n' >> "$WORK/hot-calls"; cam_bg_checker_records_real286 "$@"; }
+hot_path=$PATH
+PATH="$WORK/catstub:$WORK/mkdirstub:$PATH"
+expect_rc 1 cam_monitor_control_iteration monitor_config_reload
+PATH=$hot_path
+eval "$(declare -f _cr_owner_file_real286 | sed '1s/_cr_owner_file_real286/_cr_owner_file/')"
+eval "$(declare -f _cr_pending_file_real286 | sed '1s/_cr_pending_file_real286/_cr_pending_file/')"
+eval "$(declare -f _cr_active_file_real286 | sed '1s/_cr_active_file_real286/_cr_active_file/')"
+eval "$(declare -f _cr_proc_start_real286 | sed '1s/_cr_proc_start_real286/_cr_proc_start/')"
+eval "$(declare -f cam_bg_checker_records_real286 | sed '1s/cam_bg_checker_records_real286/cam_bg_checker_records/')"
+[ ! -s "$WORK/hot-calls" ] || fail "warm monitor iteration still forks helpers: $(sort "$WORK/hot-calls" | uniq -c | tr '\n' ' ')"
+hot_boot_cats=$(grep -Fc "$PIM_CAMERA_BOOT_ID_FILE" "$WORK/cat-calls" 2>/dev/null || true)
+[ "$hot_boot_cats" -eq 0 ] || fail "warm monitor iteration execs cat on the boot id $hot_boot_cats time(s)"
+hot_proc_cats=$(grep -Fc "$PIM_CAMERA_PROC_ROOT/" "$WORK/cat-calls" 2>/dev/null || true)
+[ "$hot_proc_cats" -eq 0 ] || fail "warm monitor iteration execs cat on /proc stat $hot_proc_cats time(s)"
+hot_mkdirs=$(grep -Fc "$PIM_CAMERA_RUN_DIR" "$WORK/mkdir-calls" 2>/dev/null || true)
+[ "$hot_mkdirs" -eq 0 ] || fail "warm monitor iteration execs mkdir on the existing run dir $hot_mkdirs time(s)"
 # 데몬 루프가 jq 없이 lifecycle 을 볼 수 있게 반복마다 내놓는다(#192 의 DEGRADED 주기 재시도가 읽는다).
 [ "${PIM_CAMERA_MONITOR_LIFECYCLE:-}" = ACTIVE ] || fail "monitor iteration exposed lifecycle [${PIM_CAMERA_MONITOR_LIFECYCLE:-}] instead of ACTIVE"
 owner=$(cat "$PIM_CAMERA_RUN_DIR/owner.json")
@@ -539,14 +584,101 @@ bg_jq_40=$(wc -l < "$PIM_CAMERA_JQ_LOG")
 
 # (13) A BG scan that cannot be inspected is not a camera liveness failure: the
 # monitor turns a non-zero tick rc into an error line on every two-second tick.
+# The scan runs only while no BG is remembered (#286), so the error is planted
+# before the first tick; once a live BG is remembered the scan is not consulted.
 reset_case; owner_at ACTIVE; printf 'vcm\ngstApp\n' > "$WORK/procs"
 fake_bg_process 6041
-expect_rc 0 cam_liveness_tick; bg_settle
 touch "$PIM_CAMERA_PROCESS_ROOT/.inspect_error"
 for _ in 1 2 3 4 5; do expect_rc 0 cam_liveness_tick; bg_settle; done
 [ "$(action_log_count 'could not be inspected')" -eq 1 ] || fail "the scan error was reported $(action_log_count 'could not be inspected') times over 5 ticks"
 rm -f "$PIM_CAMERA_PROCESS_ROOT/.inspect_error"
 expect_rc 0 cam_liveness_tick; bg_settle
+touch "$PIM_CAMERA_PROCESS_ROOT/.inspect_error"
+: > "$PIM_CAMERA_CALL_LOG"
+expect_rc 0 cam_liveness_tick; bg_settle
+[ "$(action_log_count 'could not be inspected')" -eq 1 ] || fail 'a remembered live BG still consulted the uninspectable scan'
+[ "$(count_log "$BG_START")" -eq 0 ] || fail 'a remembered live BG was restarted'
+rm -f "$PIM_CAMERA_PROCESS_ROOT/.inspect_error"
+
+# (14) A later tick re-checks only the BG the scan remembered and does not scan
+# /proc again (#286): the scan opens every /proc entry, about 90 ms of CPU per
+# tick on the board.  The re-check needs the same argv and start time, so a
+# recycled pid or a process that exec'd into another program is scanned again.
+reset_case; owner_at ACTIVE; printf 'vcm\ngstApp\n' > "$WORK/procs"
+fake_bg_process 6051
+eval "$(declare -f cam_bg_checker_records | sed '1s/cam_bg_checker_records/bg_scan_real286/')"
+cam_bg_checker_records() { printf 'scan\n' >> "$WORK/bg-scans"; bg_scan_real286 "$@"; }
+: > "$WORK/bg-scans"
+expect_rc 0 cam_liveness_tick; bg_settle
+[ "$(wc -l < "$WORK/bg-scans")" -eq 1 ] || fail 'the first tick did not scan for BG exactly once'
+: > "$WORK/bg-scans"
+expect_rc 0 cam_liveness_tick; bg_settle
+[ ! -s "$WORK/bg-scans" ] || fail "a tick with the remembered BG still alive scanned /proc $(wc -l < "$WORK/bg-scans") time(s)"
+# Same pid, new start time: a recycled pid.  It still matches the checker, so the
+# scan finds it present - no restart - but only after looking again.
+{ printf '%s (bash) S' 6051; for _ in $(seq 1 18); do printf ' 0'; done; printf ' %s 0 0\n' 778; } > "$PIM_CAMERA_PROCESS_ROOT/6051/stat"
+: > "$WORK/bg-scans"; : > "$PIM_CAMERA_CALL_LOG"
+expect_rc 0 cam_liveness_tick; bg_settle
+[ "$(wc -l < "$WORK/bg-scans")" -eq 1 ] || fail 'a changed start time on the remembered pid did not trigger a scan'
+[ "$(count_log "$BG_START")" -eq 0 ] || fail 'a scanned live BG was restarted'
+# Same pid and start time, other program: what an exec looks like.  That is not
+# BG, so the scan finds none and BG is restarted once.
+printf '/bin/bash\0%s\0%s\0' "$WORK/stub/not_the_bg.sh" 4 > "$PIM_CAMERA_PROCESS_ROOT/6051/cmdline"
+: > "$WORK/bg-scans"; : > "$PIM_CAMERA_CALL_LOG"
+expect_rc 0 cam_liveness_tick; bg_settle
+[ -s "$WORK/bg-scans" ] || fail 'a changed argv on the remembered pid did not trigger a scan'
+[ "$(count_log "$BG_START")" -eq 1 ] || fail 'a remembered pid running another program was still taken for BG'
+eval "$(declare -f bg_scan_real286 | sed '1s/bg_scan_real286/cam_bg_checker_records/')"
+
+echo '=== loop-path helpers give what the originals gave through $(…) (#286) ==='
+saved_run_dir=$PIM_CAMERA_RUN_DIR
+new=''
+for PIM_CAMERA_RUN_DIR in "$saved_run_dir" '/a b/c' '/x%sy' '/t/' 'rel/dir'; do
+    for helper in owner pending active; do
+        old=$("_cr_${helper}_file")
+        "_cr_${helper}_file_into" new
+        [ "$old" = "$new" ] || fail "_cr_${helper}_file_into gave [$new] instead of [$old] for run dir [$PIM_CAMERA_RUN_DIR]"
+    done
+done
+PIM_CAMERA_RUN_DIR=$saved_run_dir
+saved_proc_root=$PIM_CAMERA_PROC_ROOT
+PIM_CAMERA_PROC_ROOT="$WORK/proc286"
+rm -rf "$PIM_CAMERA_PROC_ROOT"
+mk_stat286() { mkdir -p "$PIM_CAMERA_PROC_ROOT/$1"; printf '%b' "$2" > "$PIM_CAMERA_PROC_ROOT/$1/stat"; }
+fields286=' 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0'
+mk_stat286 100 "100 (bash) S$fields286 555 0 0\n"
+mk_stat286 101 "101 (a) b) c) S$fields286 556 0 0\n"
+mk_stat286 102 "102 (x\ny) S$fields286 557 0 0\n"
+mk_stat286 103 "103 (my (app)) S$fields286 558 0 0"
+mk_stat286 104 "104 (short) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n"
+mk_stat286 105 ''
+mk_stat286 106 "106 (two  spaces) R$fields286 559 0 0\n\n"
+for pid in 100 101 102 103 104 105 106 999; do
+    old_rc=0; old=$(_cr_proc_start "$pid") || old_rc=$?
+    new_rc=0; _cr_proc_start_into new "$pid" || new_rc=$?
+    [ "$old" = "$new" ] && [ "$old_rc" -eq "$new_rc" ] || fail "_cr_proc_start_into pid $pid gave [$new] rc=$new_rc, the original [$old] rc=$old_rc"
+done
+# With a tab-only IFS both fail to split the same way (the daemon's trap restores IFS).
+old_rc=0; old=$(IFS=$'\t'; _cr_proc_start 100) || old_rc=$?
+tab_new=$(IFS=$'\t'; rc=0; _cr_proc_start_into new 100 || rc=$?; printf '%s|%s' "$rc" "$new")
+[ "$tab_new" = "$old_rc|$old" ] || fail "tab IFS: _cr_proc_start_into gave [$tab_new], the original [$old_rc|$old]"
+PIM_CAMERA_PROC_ROOT=$saved_proc_root
+# The guard reads the boot id as $(cat) did: missing or unreadable is 69, every
+# trailing newline is dropped, and the value is still compared with the owner's.
+for variant in nl nonl many missing dir other empty; do
+    reset_case; owner_at ACTIVE
+    case $variant in
+        nl) printf 'boot-a\n' > "$PIM_CAMERA_BOOT_ID_FILE"; want=0 ;;
+        nonl) printf 'boot-a' > "$PIM_CAMERA_BOOT_ID_FILE"; want=0 ;;
+        many) printf 'boot-a\n\n\n' > "$PIM_CAMERA_BOOT_ID_FILE"; want=0 ;;
+        missing) rm -f "$PIM_CAMERA_BOOT_ID_FILE"; want=69 ;;
+        dir) rm -f "$PIM_CAMERA_BOOT_ID_FILE"; mkdir "$PIM_CAMERA_BOOT_ID_FILE"; want=69 ;;
+        other) printf 'boot-b\n' > "$PIM_CAMERA_BOOT_ID_FILE"; want=69 ;;
+        empty) : > "$PIM_CAMERA_BOOT_ID_FILE"; want=69 ;;
+    esac
+    expect_rc "$want" _cl_active_guard
+    if [ -d "$PIM_CAMERA_BOOT_ID_FILE" ]; then rmdir "$PIM_CAMERA_BOOT_ID_FILE"; fi
+done
 
 echo '=== injected runtime validator remains nounset-safe ==='
 bash -eu -c '

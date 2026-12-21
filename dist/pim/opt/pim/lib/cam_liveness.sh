@@ -30,6 +30,13 @@ _CL_BG_SCAN_ERROR=0
 # cannot serve as that flag: a refused launch deliberately leaves it at zero, so
 # gating the warning on it would re-announce the same absence on every tick.
 _CL_BG_ABSENT_LOGGED=0
+# The BG process a full candidate scan last found (pid, /proc start time, and the
+# checker path it was matched against).  The scan opens every /proc entry - about
+# 90 ms of CPU per tick on the board (#286) - so a later tick first re-checks only
+# this process and scans again on any mismatch.
+_CL_BG_CACHE_PID=""
+_CL_BG_CACHE_START=""
+_CL_BG_CACHE_PATH=""
 # Last BG disconnect flag value reported by the gate, and when.  The gate runs on
 # every tick, so a standing flag is reported once per repeat interval.
 _CL_DISCONNECT_LOG_RAW=""
@@ -71,9 +78,15 @@ cam_liveness_quiesce() {
 _CL_GUARD_CACHE_KEY=""
 _CL_GUARD_CACHE_VAL=""
 _cl_active_guard_locked() {
-    local owner boot stamp key fields pid start actual
-    boot=$(cat "$PIM_CAMERA_BOOT_ID_FILE" 2>/dev/null) || return 69
-    stamp=$(stat -c '%d:%i:%s:%y' "$(_cr_owner_file)" 2>/dev/null) || stamp=""
+    local owner boot stamp key fields pid start actual owner_file pending_file active_file
+    # 감시 루프가 바퀴마다 지나므로 cat·명령 치환 대신 내장 read 로 읽는다(#286). 열 수 없으면 예전처럼 69,
+    # 끝의 줄바꿈을 모두 떼는 것도 $(cat) 과 같다. boot_id 는 37바이트라 4096자 한도에 닿지 않는다.
+    [ -r "$PIM_CAMERA_BOOT_ID_FILE" ] && [ ! -d "$PIM_CAMERA_BOOT_ID_FILE" ] || return 69
+    boot=
+    { IFS= read -r -N 4096 boot < "$PIM_CAMERA_BOOT_ID_FILE"; } 2>/dev/null || :
+    boot=${boot%"${boot##*[!$'\n']}"}
+    _cr_owner_file_into owner_file
+    stamp=$(stat -c '%d:%i:%s:%y' "$owner_file" 2>/dev/null) || stamp=""
     key=""
     [ -z "$stamp" ] || key="$stamp|$boot|${PIM_CAMERA_OWNER_BOOT_ID:-}|${PIM_CAMERA_OWNER_INVOCATION:-}|${PIM_CAMERA_OWNER_PID:-}|${PIM_CAMERA_OWNER_PROC_START_TIME:-}|${PIM_CAMERA_OWNER_TOKEN:-}|${PIM_CAMERA_OWNER_CREATED_AT:-}"
     if [ -n "$key" ] && [ "$key" = "$_CL_GUARD_CACHE_KEY" ] && [ -n "$_CL_GUARD_CACHE_VAL" ]; then
@@ -86,10 +99,12 @@ _cl_active_guard_locked() {
         _CL_GUARD_CACHE_VAL=$fields
     fi
     { IFS= read -r pid; IFS= read -r start; } <<<"$fields"
-    actual=$(_cr_proc_start "$pid")
+    _cr_proc_start_into actual "$pid"
     [ -n "$actual" ] && [ "$actual" = "$start" ] || return 69
     [ "$PIM_CAMERA_LIVENESS_QUIESCED" != 1 ] || return 69
-    [ ! -e "$(_cr_pending_file)" ] && [ ! -e "$(_cr_active_file)" ] || return 75
+    _cr_pending_file_into pending_file
+    _cr_active_file_into active_file
+    [ ! -e "$pending_file" ] && [ ! -e "$active_file" ] || return 75
     cam_validate_runtime "$PIM_CAMERA_RUNTIME_JSON" || return $?
 }
 
@@ -200,6 +215,25 @@ cam_liveness_restart_bg() {
     _cr_lock_call _cl_restart_bg_locked "$bg" "$delay"
 }
 
+# True when the BG remembered from an earlier scan is still that same process:
+# its argv still matches the current checker path exactly as the scan requires
+# (cam_bg_argv_matches), and its start time is unchanged, so a recycled pid or a
+# process that exec'd into something else is not taken for BG.  Builtin reads
+# only; any doubt - nothing remembered, another checker path, an unreadable or
+# vanished entry - answers false and the caller runs the full scan as before.
+_cl_bg_cached_present() {
+    local bg=$1 root=${PIM_CAMERA_PROCESS_ROOT:-/proc} pid=$_CL_BG_CACHE_PID stat tail
+    [ -n "$pid" ] && [ -n "$_CL_BG_CACHE_START" ] && [ "$_CL_BG_CACHE_PATH" = "$bg" ] || return 1
+    cam_bg_argv_matches "$root/$pid/cmdline" "$bg" 2>/dev/null || return 1
+    # Same read and field as cam_process_start_time, without its subshell.
+    stat=
+    { IFS= read -r -d '' stat < "$root/$pid/stat"; } 2>/dev/null || :
+    [ -n "$stat" ] || return 1
+    tail=${stat##*) }
+    set -- $tail
+    [ "$#" -ge 20 ] && [ "${20}" = "$_CL_BG_CACHE_START" ]
+}
+
 # Reached only on the branch where the camera app is alive.  When the app is
 # down the existing gstapp recovery runs start_cam.sh, which starts whichever of
 # the two is absent, so BG is already covered there; restarting it from here as
@@ -211,7 +245,19 @@ _cl_bg_tick() {
     # falls back instead of aborting the tick under `set -u`.
     [[ $cap =~ ^[0-9]+$ ]] || cap=3
     bg=$(cam_bg_checker_path) || return $?
-    rc=0; cam_bg_checker_present "$bg" || rc=$?
+    rc=0
+    if ! _cl_bg_cached_present "$bg"; then
+        _CL_BG_CACHE_PID=""
+        CAM_BG_CHECKER_FIRST_RECORD=""
+        cam_bg_checker_present "$bg" || rc=$?
+        # Remember the first process the scan matched, so the next tick can skip
+        # the scan while it lives.  A stubbed checker that leaves no record simply
+        # means nothing is remembered.
+        if [ "$rc" -eq 0 ] && [ -n "${CAM_BG_CHECKER_FIRST_RECORD:-}" ]; then
+            read -r _CL_BG_CACHE_PID _CL_BG_CACHE_START <<<"$CAM_BG_CHECKER_FIRST_RECORD"
+            _CL_BG_CACHE_PATH=$bg
+        fi
+    fi
     if [ "$rc" -eq 0 ]; then
         [ "$_CL_BG_ABSENT_LOGGED" -eq 0 ] || _cra_log notice "liveness: BG checker is present again"
         _CL_BG_ATTEMPTS=0
