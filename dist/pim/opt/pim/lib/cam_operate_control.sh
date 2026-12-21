@@ -662,7 +662,7 @@ cam_execute_pending_request() {
 }
 
 cam_poll_pending_request() {
-    local repair_rc=0 active type
+    local repair_rc=0 active type pending_file
     PIM_CAMERA_POLL_WORK_TYPE=
     _coc_repair_retryable_liveness_gstapp || repair_rc=$?
     case "$repair_rc" in
@@ -670,7 +670,8 @@ cam_poll_pending_request() {
         1) ;;
         *) return "$repair_rc" ;;
     esac
-    [ -f "$(_cr_pending_file)" ] || return 1
+    _cr_pending_file_into pending_file
+    [ -f "$pending_file" ] || return 1
     cam_request_claim || return $?
     active=$(cat "$(_cr_active_file)" 2>/dev/null) || return 69
     _cr_request_schema "$active" || return 70

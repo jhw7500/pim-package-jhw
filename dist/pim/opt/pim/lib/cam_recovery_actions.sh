@@ -439,6 +439,11 @@ cam_bg_checker_present() {
     local records rc
     records=$(cam_bg_checker_records "$1"); rc=$?
     [ "$rc" -eq 0 ] || return "$rc"
+    # The first matched "pid start" line, for a caller in this shell that wants to
+    # re-check that one process next time instead of scanning (_cl_bg_tick, #286).
+    # The answer itself is unchanged.
+    # shellcheck disable=SC2034  # read by _cl_bg_tick in cam_liveness.sh
+    CAM_BG_CHECKER_FIRST_RECORD=${records%%$'\n'*}
     [ -n "$records" ]
 }
 cam_process_present() {
