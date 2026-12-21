@@ -10,6 +10,10 @@ i=0
 # bg_cam_err_streak는 cam_state/streak로 통합됨
 PIM_CAMERA_RUNTIME_JSON="${PIM_CAMERA_RUNTIME_JSON:-/run/pim-camera/config/pim_runtime.json}"
 PIM_CHK_ETH1="${PIM_CHK_ETH1:-/opt/pim/bin/chk_eth1.sh}"
+# chk_cpu_temp.sh 와 같은 센서 파일·한계(도). 그 스크립트의 THERMAL_TEMP_FILE·MAX_CPU_TEMP 와 갈라지면
+# 안 된다 — test/cam_link/check_loop_fork_test.sh 가 두 값을 대조한다.
+CPU_TEMP_FILE="/sys/devices/virtual/thermal/thermal_zone0/temp"
+CPU_TEMP_MAX=85
 
 config_invalid() {
     logger -p local0.err "[CHK][$tag:$LINENO] CONFIG_INVALID: $PIM_CAMERA_RUNTIME_JSON" 2>/dev/null
@@ -125,13 +129,28 @@ gstapp_playing() {
     return 0
 }
 
-# 에러 플래그 파일이 있는 채널을 "ch0 ch1" 형태로 나열한다.
+# 에러 플래그 파일이 있는 채널을 "ch0 ch1" 형태로 전역 err_chs 에 적는다. 출력으로 넘기면 받는
+# 쪽이 명령 치환(서브셸)을 바퀴마다 하나 띄우므로 전역으로 넘긴다 — check_driver_disconnect 와 같다.
 err_cam_chs() {
     local ch out=""
     for ch in 0 1 2 3; do
         [ -f "${FLAG_PATH}/err_cam${ch}.log" ] && out="${out}ch${ch} "
     done
-    printf '%s' "${out% }"
+    err_chs="${out% }"
+}
+
+# 온도가 chk_cpu_temp.sh 가 아무것도 하지 않고 끝낼 값이면 0 을 돌려준다 — 그 스크립트를 바퀴마다
+# 띄우지 않으려는 것이다(#286). 스크립트는 정수일 때 1000 으로 나눈 몫이 한계 미만이면 exit 0 하고,
+# 그 밖(빈 값·파일 없음·한계 이상)에는 표시와 기록을 남긴다. 여기서는 선행 0 이 없는 9자리 이하
+# 정수만 계산한다. 선행 0 값은 bash 산술에서 8진수 오류가 되고, 그 오류는 아래 while 루프를 통째로
+# 끊는다(보드 bash 5.0.17 에서 확인). 그런 값과 그 밖의 모든 값은 1 을 돌려 스크립트가 판정하게 한다.
+# 스크립트는 파일을 다시 읽으므로, 이제 표시는 여기서 읽은 값과 스크립트가 읽은 값이 연달아 둘 다
+# 정상 밖일 때만 남는다. 한 번만 튄 읽기 실패나 값은 표시하지 않고, 이어지면 다음 바퀴에 잡힌다.
+cpu_temp_below_max() {
+    local v=""
+    { IFS= read -r v < "$CPU_TEMP_FILE"; } 2>/dev/null
+    [[ $v =~ ^(0|-?[1-9][0-9]{0,8})$ ]] || return 1
+    [ $((v / 1000)) -lt "$CPU_TEMP_MAX" ]
 }
 
 # check_driver_disconnect() 의 부가 출력. 함수는 리턴값으로 유무만 알려주므로
@@ -212,11 +231,12 @@ check_driver_disconnect() {
 # 쓰지 않는 버스는 STREAMON 이 없어 영영 -1 이지만 애초에 cam_ch_bit 에 없으므로
 # 마스크에 영향을 주지 않는다.
 #   bit0,1 → i2c2 (ch0/ch1)   bit2,3 → i2c1 (ch2/ch3)
+# 결과는 err_cam_chs 와 같은 이유로 출력이 아니라 전역 drv_ready 에 적는다.
 drv_ready_mask() {
     local m=$((cam_ch_bit & 0x0f))
     [ "$drv_raw_i2c2" = "-1" ] && m=$((m & ~0x03))
     [ "$drv_raw_i2c1" = "-1" ] && m=$((m & ~0x0c))
-    printf '%d' "$m"
+    drv_ready=$m
 }
 
 if [[ -n "$1" ]]; then
@@ -328,7 +348,7 @@ while true; do
     /opt/pim/bin/chk_sd_mount.sh 2>/dev/null
     #cpu temp check
     #echo "temp"
-    /opt/pim/bin/chk_cpu_temp.sh 2>/dev/null
+    cpu_temp_below_max || /opt/pim/bin/chk_cpu_temp.sh 2>/dev/null
     #power check
     #echo "volt"
     /opt/pim/bin/chk_voltage.sh 2>/dev/null
@@ -372,7 +392,7 @@ while true; do
         # 억제 상태를 비운다. 안 그러면 짧게 붙었다 떨어질 때 로그가 통째로 빠진다.
         drv_log_sig=""
         # 미초기화 버스는 빼고 준비된 버스만 검사한다(drv_ready_mask 주석 참조).
-        drv_ready=$(drv_ready_mask)
+        drv_ready_mask
         if [ "$drv_ready" -ne "$cam_ch_bit" ]; then
             if [ "$drv_ready" -eq 0 ]; then
                 uninit_act="skip chk_cam_connect"
@@ -411,7 +431,7 @@ while true; do
         continue
     fi
 
-	err_chs=$(err_cam_chs)
+	err_cam_chs
 	if [ -n "$err_chs" ]; then
 		# streak 증가는 cam_inc_streak(cam_state.sh)이 단독으로 수행한다.
 		# 같은 /tmp/cam_state/streak 파일을 streak_set으로 또 쓰면 2씩 증가한다.

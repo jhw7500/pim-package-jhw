@@ -18,8 +18,16 @@ config_invalid() {
     exit 64
 }
 
+# ping 점검을 끈 구성은 바퀴마다 여기로 온다. 지울 것이 하나라도 있을 때만 rm 을 한 번 띄운다
+# (BG_Check_for_pim.sh 의 CLEAR_CHK_LOG 와 같은 방식, 끊긴 링크도 지운다).
 reset_eth1_state() {
-    rm -f "${FLAG_PATH}/${ERR_CNT}" "${FLAG_PATH}/err_eth1.log"
+    local f
+    for f in "${FLAG_PATH}/${ERR_CNT}" "${FLAG_PATH}/err_eth1.log"; do
+        if [ -e "$f" ] || [ -L "$f" ]; then
+            rm -f "${FLAG_PATH}/${ERR_CNT}" "${FLAG_PATH}/err_eth1.log"
+            break
+        fi
+    done
 }
 
 err_count_check() {

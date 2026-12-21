@@ -20,9 +20,9 @@ BG="${BG_CHECK_SRC:-$PIM_BIN/BG_Check_for_pim.sh}"
 t_extract_func "$BG" err_cam_chs                  "$WORK/f1" || exit 1
 t_extract_func "$BG" update_cam_state_from_errors "$WORK/f2" || exit 1
 
-# 루프 끝의 판정 블록: `err_chs=$(err_cam_chs)` 줄부터 그 뒤 첫 `fi` 줄까지.
+# 루프 끝의 판정 블록: `err_cam_chs` 호출 줄(결과는 전역 err_chs)부터 그 뒤 첫 `fi` 줄까지.
 awk '
-    /^[[:space:]]*err_chs=\$\(err_cam_chs\)[[:space:]]*$/ { on = 1 }
+    /^[[:space:]]*err_cam_chs[[:space:]]*$/ { on = 1 }
     on { print }
     on && /^[[:space:]]*fi[[:space:]]*$/ { exit }
 ' "$BG" > "$WORK/tail.sh"
