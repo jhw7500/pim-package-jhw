@@ -19,7 +19,7 @@
 #define SRT_ALWAYS
 #define BUF_SIZE 			4096
 #define SRT_MAX_QUEUE_SIZE	10
-#define SRT_LOOP_PERIOD		500*MSEC
+#define SRT_LOOP_PERIOD		500	/* ms, the unit of the srt_period config key */
 #define OPS_MAX_QUEUE_SIZE	10
 #define OPS_LOOP_PERIOD		500*MSEC
 

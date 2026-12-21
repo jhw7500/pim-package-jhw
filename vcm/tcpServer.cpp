@@ -782,7 +782,17 @@ set_start_time:
 				__E(LOG_LEVEL_TRA, "overlay set fd:%d/%d\n", i, o_fdMax);
 		}
 */
-		usleep(_TVcmConf.srt_period - srt_delay);
+		/* Sleep until the next cue is due.  srt_period is in ms and the gate above measures it
+		 * from epochPreMsec on CLOCK_MONOTONIC, so wait for that same point: the time spent
+		 * writing a cue (srt_delay included) then does not lengthen the next interval. */
+		{
+			struct timespec ts_wait;
+			clock_gettime(CLOCK_MONOTONIC, &ts_wait);
+			uint64_t nowUsec = (uint64_t)ts_wait.tv_sec * 1000000 + (uint64_t)ts_wait.tv_nsec / 1000;
+			uint64_t dueUsec = (epochPreMsec + _TVcmConf.srt_period) * MSEC;
+			if (nowUsec < dueUsec)
+				usleep((useconds_t)(dueUsec - nowUsec));
+		}
 	}
 
 #ifdef SRT_QUEUE_ENABLE
