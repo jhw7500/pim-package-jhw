@@ -193,22 +193,6 @@
       "size": 63689
     },
     {
-      "path": "dist/pim/opt/pim/boot/imx8mp-evk-pre-iim42652.dtb",
-      "sha256": "a387929b7ef501eaa9f21c36ba2a262c2ab14156786cf93f191592ad0cca4fdc",
-      "size": 63689,
-      "mode": "100755",
-      "source": {
-        "repo": "pim-package historical artifact",
-        "commit": "4085a1051a4771d6693813c2d3219ab4da082e04",
-        "build": "legacy packaged DTB; original build command was not recorded"
-      },
-      "required_strings": [
-        "maxim,max9296",
-        "fsl,imx8mp-mipi-csi"
-      ],
-      "note": "IIM 기본 DTB 승격 전 imx8mp-evk.dtb의 원본 롤백 사본. Git blob 70d9d45cd918250612eb6d100f25e96893b3bdf8이며 IIM-42652 노드는 포함하지 않는다."
-    },
-    {
       "path": "dist/pim/usr/lib/gstreamer-1.0/libgstvpu.so",
       "sha256": "a121fe07253e2ecba495dadc21bce7eda8c51a40772dc96658308f7da6b08b56",
       "size": 111720,

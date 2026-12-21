@@ -4,8 +4,9 @@
 
 `pim-package`는 IIM-42652 드라이버 모듈 3개와 IIM 지원 DTB를 포함한다.
 IIM 지원 DTB는 `imx8mp-evk.dtb` 기본 이름으로 배포하지만 모듈은 자동으로
-적재하지 않는다. 이전 기본 DTB는 `imx8mp-evk-pre-iim42652.dtb`로 보존하며
-테스트용 `12m/16m/18m` DTB는 교체하지 않는다.
+적재하지 않는다. #278 부터 패키지는 이전 기본 DTB 롤백 사본
+(`imx8mp-evk-pre-iim42652.dtb`)과 테스트용 `12m/16m/18m` DTB를 싣지 않는다.
+이전 패키지가 부트 파티션에 복사해 둔 파일은 지우지 않는다.
 
 | 항목 | 값 |
 |---|---|
@@ -23,7 +24,6 @@ IIM 지원 DTB는 `imx8mp-evk.dtb` 기본 이름으로 배포하지만 모듈은
 | `inv-icm42600-i2c.ko` | `d43a86296fb306f5779dd09c1f1feaf37fbd09637a5583a103927b1ef599bee6` |
 | `inv_sensors_timestamp.ko` | `072048d96efe1afd968785841dc4943f0bb0a46d1c635c1f0a5764d4509313af` |
 | `imx8mp-evk.dtb` | `10b46b0c6f912f52b950211c2973270d1b3984f4a992382cc5a33874b0bd6ce1` |
-| `imx8mp-evk-pre-iim42652.dtb` | `a387929b7ef501eaa9f21c36ba2a262c2ab14156786cf93f191592ad0cca4fdc` |
 
 세 모듈은 struct 및 symbol CRC가 결합된 한 빌드 세트다. 일부만 교체하면
 `disagrees about version of symbol`로 적재가 거부될 수 있다.
@@ -35,7 +35,7 @@ IIM 지원 DTB는 `imx8mp-evk.dtb` 기본 이름으로 배포하지만 모듈은
 1. dpkg가 모듈 3개를 `/lib/modules/5.10.35-lts-5.10.y+g2fce14defc04/updates/pim-iim42652/`에 직접 설치한다.
 2. 각 모듈의 vermagic이 대상 커널 릴리스와 정확히 일치하는지 확인한다.
 3. `depmod -a`를 실행한다.
-4. 새 기본 DTB와 이전 기본 DTB 롤백 사본을 부트 파티션에 복사한다.
+4. 부트 파티션을 마운트해 새 기본 DTB를 복사한다. 마운트가 실패하면 복사를 건너뛰고 로그를 남긴다.
 
 모듈 경로는 dpkg가 소유하므로 제거하거나 IIM 미포함 버전으로 다운그레이드하면
 파일도 함께 제거되고 `postrm`이 `depmod`를 갱신한다. `modprobe`를 실행하거나 IIM
@@ -59,7 +59,7 @@ ISI1 interface = <3 0 2>
 
 기준 커널 커밋 `e002bd363671fb43269987a4b08ca2ecb082ebaa`가 두 CSI를
 `IMX8MP_SYS_PLL1_266M` 부모의 266 MHz로 설정한다. 교체 전 기본 DTB는 CSI0
-500 MHz, CSI1 266 MHz였으며 `imx8mp-evk-pre-iim42652.dtb` 이름으로 보존한다.
+500 MHz, CSI1 266 MHz였다(그 롤백 사본은 #278 부터 패키지에 싣지 않는다).
 새 기본 DTB는 IIM 노드뿐 아니라 CSI0 클락도 266 MHz로 전환한다. CSI1→ISI0
 라우팅 교환은 아직 적용하지 않아 ISI interface는 기존 값을 유지한다.
 
@@ -146,8 +146,9 @@ dmesg | grep -Ei 'iim42652|icm426|unknown symbol|version of symbol'
 - 자이로/가속도 동시 1 kHz: 각 950~1200 Hz
 - 타임스탬프 표본 주파수: 설정 ODR ±10%
 
-검증 실패 시 모듈을 해제하고 `imx8mp-evk-pre-iim42652.dtb` 또는 별도로 백업한
-활성 DTB를 복원한 뒤 재부팅한다. 패키지 제거 또는 다운그레이드는 모듈 파일과
+검증 실패 시 모듈을 해제하고 별도로 백업한 활성 DTB를 복원한 뒤 재부팅한다.
+패키지에는 IIM 이전 DTB 롤백 사본이 더 이상 없다(#278). 이전 패키지가 부트
+파티션에 복사해 둔 `imx8mp-evk-pre-iim42652.dtb`는 업그레이드 뒤에도 남을 수 있다. 패키지 제거 또는 다운그레이드는 모듈 파일과
 depmod 색인을 정리하지만, 운영자가 수동으로 활성 파일명에 복사한 DTB는 자동
 복원하지 않는다.
 
