@@ -1045,10 +1045,27 @@ enforce_ram_cap_if_needed() {
     fi
 }
 
+# 녹화 앱이 세션 $1 의 영상 조각을 아직 열고 있으면 0. 앱이 없거나 찾지 못하면 1.
+session_still_recording() {
+    local app="" pid fd part
+    local parts=("${tmp_path%/}"/*"$1"*-ch*.part)
+    [ -e "${parts[0]}" ] || return 1
+    _cam_runtime_app_into app "$PIM_CAMERA_RUNTIME_JSON" 2>/dev/null || app=gstApp
+    for pid in $(pgrep -x "$app" 2>/dev/null); do
+        for part in "${parts[@]}"; do
+            for fd in /proc/"$pid"/fd/*; do
+                [ "$fd" -ef "$part" ] && return 0
+            done
+        done
+    done
+    return 1
+}
+
 # 완료된 세션의 모든 .part 파일 처리
 ProcessCompletedSessions() {
     local done_file
     local timestamp
+    local now started
     local success_count=0
     local fail_count=0
     local tmp_dir sd_tmp_dir final_dir
@@ -1074,6 +1091,19 @@ ProcessCompletedSessions() {
         if [ "$timestamp" = "$current_min_ts" ]; then
             # logger -p local0.debug "[$KEY][$tag:$LINENO] postponing current session: $timestamp"
             continue
+        fi
+
+        # 분 중간에 재시작한 앱은 같은 이름의 조각을 이어 쓰는데, 이전 앱이 남긴 완료 표식이 이미 있다(#316).
+        # 앱이 조각을 닫을 때까지 미룬다. 첫 분할을 한 번 거르는 기동은 경계 뒤 녹화 길이만큼 더 열어 두므로
+        # 한도를 rec_time + 75초로 둔다. 멈춘 채널이 계속 열어 두어도 한도 뒤에는 있는 그대로 옮긴다.
+        if session_still_recording "$timestamp"; then
+            printf -v now '%(%s)T' -1
+            started=$(date -d "${timestamp:0:8} ${timestamp:9:2}:${timestamp:11:2}" +%s 2>/dev/null) || started=0
+            if [ $((now - started)) -lt $((rec_time + 75)) ]; then
+                logger -p local0.notice "[$KEY][$tag:$LINENO] session $timestamp still being written, deferring"
+                continue
+            fi
+            logger -p local0.warning "[$KEY][$tag:$LINENO] session $timestamp still open after $((now - started))s, moving as is"
         fi
 
         # Reset per marker
