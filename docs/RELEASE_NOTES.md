@@ -35,6 +35,10 @@
   that sees no WLAN within 60 seconds at boot reboots at most 3 times in a row (count in
   `/var/lib/pim-cis/wlan_reboots`, removed on a boot that finds WLAN). Start behaviour without the marker is
   unchanged.
+- **gstApp (jhw7500/gstApp#177, gstApp issue #171).** gstApp is now the `98f246f` build (previously `d7529e6`).
+  With `capture.direct_yuv` on, the capture expands the camera's narrow-range values to full range while it
+  splits YUY2 into planes, so its JPEGs have the same luma range and saturation as the G2D path. `direct_yuv` is
+  off by default, so capture, recording and streaming in the default configuration are unchanged.
 - **Regular installation.** The build without a profile and the regular installer (`DEBIAN/postinst`) are
   unchanged.
 - **Relation to rc1.** The board-verified `1.0.0.15~rc1` deb (sha256 `bdca5486…`) predates the #276 and
@@ -53,9 +57,16 @@
   - Right after boot, MAX9296 preparation failures made the camera monitor run module_reload twice (first
     ch2 and ch3, then ch0 and ch1). After that, the recordings of all four channels were HEVC 1920×1080,
     60.0 s and 1,800 frames.
+  - The gstApp in this deb is the previous `d7529e6` build. gstApp `98f246f` was checked on another
+    development board (test build `1.0.0.15+278t1`) by replacing only the installed gstApp (2026-12-22). The
+    default 4-channel recordings were HEVC 1920×1080, 60.0 s and 1,800 frames, and CPU (4 cores = 100%, two
+    60 s windows) was 14.14 and 13.68% for the board and 6.42 and 6.47% for gstApp (12.86 and 13.44%, 6.45
+    and 6.38% after restoring the original binary). With the service stopped and the new binary started
+    directly, the 10th-percentile luma of four `direct_yuv` captures was 0 in all of them (4 to 10 with the
+    build before the fix).
   - Not done on the board: manual installation from 1.0.0.14 or 1.0.0.14+wdt4 (arm64 isolation tests only),
-    the regular deb or zip installation, and the #276 and #297 recovery paths (camera hard reset and
-    `reboot_fallback`).
+    the regular deb or zip installation, the #276 and #297 recovery paths (camera hard reset and
+    `reboot_fallback`), and installation of a deb that contains gstApp `98f246f`.
 
 ## Unreleased (2026-12-14)
 
