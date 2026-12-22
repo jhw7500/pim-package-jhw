@@ -65,8 +65,9 @@
   content, so the `led_ctrl.sh` call that the regular installer turns off on cis models came back on. The
   `postinst` now comments out that call on cis models, as the regular installer does. The `preinst` refuses the
   installation before it stops the recording when the model in `/etc/cts/model_info.json` is not one of the eight
-  known models or the file cannot be read. Checked only in the arm64 isolation test; the LEDs of a cis device were
-  not checked. The regular deb and the rc1 recovery debs are unchanged.
+  known models or the file cannot be read. On 1.0.0.14, a refusal makes the old `postinst` rewrite that file with the
+  model stored in debconf, so check the model again before a retry. Checked only in the arm64 isolation test; the
+  LEDs of a cis device were not checked. The regular deb and the rc1 recovery debs are unchanged.
 - **VSD.** Reports the installed pim-mp version, keeps the exit result of the update child process as
   status, and refuses a duplicate request while one runs. It prepares the command pipe on restart.
 - **fwdriver.** `upgrade` accepts exactly one update file or directory, refuses links and `--boot`, and

@@ -13,6 +13,11 @@
 cis 모델에서는 일반 설치기와 같이 `/opt/pim/bin/BG_Check_for_pim.sh`의 `led_ctrl.sh` 호출을 주석으로 바꾼다.
 그래서 cis 장비에서는 이 파일이 DEB 내용과 다르다. cis 장비의 실제 LED 동작은 아직 확인하지 않았다.
 
+**1.0.0.14 장비에서는 설치가 거부되면 모델 파일이 바뀔 수 있다.** 거부 이유와 관계없이 되감기 때 1.0.0.14의
+`postinst`가 `model_info.json`을 debconf의 모델로 다시 쓴다. 그래서 모델 때문에 거부된 뒤에도 같은 명령을 다시
+실행하면 통과할 수 있다. 설치 전에 실제 장비 모델과 `model_name`을 기록하고, 거부되면 다시 시도하기 전에 둘을 대조한다.
+다르면 `/opt/cis/bin/init_model.sh <모델>`로 파일을 맞춘 뒤 설치한다.
+
 ## rc1 복구 DEB
 
 아래 복구 DEB는 보드에서 확인한 rc1 DEB(아래 `개발 및 격리 시험`의 SHA-256) 전용이다. 1.0.0.15의 복구 DEB는 만들지 않는다.
@@ -85,9 +90,11 @@ PIM_PACKAGE_PROFILE=manual-upgrade PIM_VERIFY_BINARIES=strict \
   PIM_GLIBC_GATE=strict PIM_MAX_GLIBC=2.31 ./docker/build.sh
 bash test/package/manual_upgrade_test.sh
 bash test/package/manual_upgrade_test.sh release/pim-mp-1.0.0.15-manual.deb --from "$rc"
+bash test/package/manual_upgrade_test.sh release/pim-mp-1.0.0.15-manual.deb --from "$base14"
 ```
 
-두 번째 명령의 `$rc`는 아래 rc1 DEB를 가리키며, rc1 장비에서 1.0.0.15로 올리는 경우를 시험한다.
+인자가 없는 시험의 1.0.0.14는 설치 스크립트가 없는 빈 대역이다. `--from`은 실제 DEB에서 1.0.0.15로 올리는 경우를
+시험한다. `$rc`는 아래 rc1 DEB, `$base14`는 1.0.0.14 일반 DEB(복구 생성기가 해시를 고정한 원본)를 가리킨다.
 
 보드에서 확인한 rc1 DEB의 SHA-256은 `bdca54860f463ac385c8f68b5bc2bcb4372916d582fdd17addfab2d006797fe8`이다.
 이 DEB는 #276·#297 카메라 복구 수정이 들어가기 전 기준에서 빌드했다. 1.0.0.15 프로필은 rc1을 더 이상 만들지 않는다.

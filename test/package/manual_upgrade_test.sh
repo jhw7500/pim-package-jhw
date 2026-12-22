@@ -50,7 +50,8 @@ cp -L /bin/{grep,sed} "$r/bin/"
 ldd /bin/{grep,sed} | while read -r _ arrow lib _; do
     if [[ $arrow == '=>' && $lib == /* ]]; then cp -L "$lib" "$r/lib/aarch64-linux-gnu/"; fi
 done
-echo 'db_get() { RET=pim-x4; }' > "$r/usr/share/debconf/confmodule"
+# debconf의 모델은 아래 set_model cis-a2와 같다. 실제 장비도 일반 설치기가 두 값을 같게 만든다.
+echo 'db_get() { RET=cis-a2; }' > "$r/usr/share/debconf/confmodule"
 cat > "$r/bin/systemctl" <<'END'
 #!/bin/bash
 set -eu
@@ -176,8 +177,9 @@ done
 chmod 644 "$r/etc/defaultconf.json"
 chmod 755 "$r/etc/cts/model_override.json"
 # 장비의 모델 파일은 일반 설치기가 init_model.sh로 만들며 패키지에는 없다.
+dpkg-deb --fsys-tarfile /input/update.deb | tar -xO ./opt/cis/bin/init_model.sh > init_model.sh
 set_model() {
-    printf '{\n    "model_name":"%s",\n    "mainboard_type":"plus"\n}\n' "$1" > "$r/etc/cts/model_info.json"
+    chroot "$r" /bin/bash -s -- "$1" < init_model.sh
 }
 set_model cis-a2
 settings+=(etc/cts/model_info.json)
@@ -258,11 +260,21 @@ if [[ ${ROLLBACK_STATE:-installed} == installed ]]; then
         if grep -qx 'stop pim-gate.service' "$r/run/actions"; then exit 1; fi
         for model in none missing; do
             begin_case "model-$model"
-            if [[ $model == none ]]; then set_model none; else rm "$r/etc/cts/model_info.json"; fi
+            rm "$r/etc/cts/model_info.json"
+            if [[ $model == none ]]; then echo '{"model_name":"none"}' > "$r/etc/cts/model_info.json"; fi
             reject --force-confold
             grep -Fq "Unknown model in /etc/cts/model_info.json: $model" failure.log
             test ! -s "$r/run/actions"
             check_version "$version"
+            if [[ -f /input/original.deb && $version == 1.0.0.14 ]]; then
+                # 1.0.0.14의 postinst는 되감기(abort-upgrade)에서 debconf의 모델로 이 파일을 다시 쓴다.
+                grep -q '"model_name":"cis-a2"' "$r/etc/cts/model_info.json"
+                echo "PASS model file rewritten by the 1.0.0.14 rollback"
+            elif [[ $model == none ]]; then
+                grep -qx '{"model_name":"none"}' "$r/etc/cts/model_info.json"
+            else
+                test ! -e "$r/etc/cts/model_info.json"
+            fi
             set_model cis-a2
             intact
         done
