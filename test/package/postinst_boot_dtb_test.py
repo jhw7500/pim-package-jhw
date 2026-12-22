@@ -2,7 +2,8 @@
 
 The postinst block is cut out of the real file and run with mount, cp, umount, logger and
 bash replaced by shell functions that only record their arguments, so the test exercises the
-shipped shell text without touching a boot partition.
+shipped shell text without touching a boot partition.  awk still runs, but reads a fixture file
+in place of /proc/mounts.
 """
 
 import json
@@ -29,7 +30,16 @@ cp() { record "cp $*"; }
 umount() { record "umount $*"; }
 logger() { record "logger $*"; }
 bash() { record "bash $*"; return "${SELECT_RC:-0}"; }
+awk() {
+  local args=() arg
+  for arg in "$@"; do
+    if [ "$arg" = /proc/mounts ]; then args+=("$MOUNTS_FILE"); else args+=("$arg"); fi
+  done
+  command awk "${args[@]}"
+}
 """
+
+BOOT_RW = "/dev/mmcblk2p1 /root/boot vfat rw,relatime,fmask=0022,dmask=0022 0 0\n"
 
 REMOVED = (
     "imx8mp-evk-12m.dtb",
@@ -48,13 +58,15 @@ def update_dtb_block():
 
 
 class PostinstBootDtbTest(unittest.TestCase):
-    def run_block(self, mount_rc=0, select_rc=0):
+    def run_block(self, mount_rc=0, select_rc=0, mounts=""):
         with tempfile.TemporaryDirectory() as tmp:
             log = Path(tmp) / "calls.log"
             log.write_text("")
+            mounts_file = Path(tmp) / "mounts"
+            mounts_file.write_text(mounts)
             script = Path(tmp) / "block.sh"
             script.write_text(HARNESS + update_dtb_block())
-            env = dict(os.environ, CALL_LOG=str(log),
+            env = dict(os.environ, CALL_LOG=str(log), MOUNTS_FILE=str(mounts_file),
                        MOUNT_RC=str(mount_rc), SELECT_RC=str(select_rc))
             result = subprocess.run(["/bin/bash", str(script)], env=env,
                                     capture_output=True, text=True, check=False)
@@ -78,6 +90,29 @@ class PostinstBootDtbTest(unittest.TestCase):
             "bash /opt/pim/bin/isi_ext_dtb_select.sh /root/boot",
             "umount /root/boot",
         ])
+
+    def test_existing_rw_boot_mount_is_reused(self):
+        # A second mount of the same device on the same target fails (rc 32); the copy must go on.
+        for mounts in (BOOT_RW, "/dev/mmcblk2p1 /root/boot vfat rw 0 0\n"):
+            with self.subTest(mounts=mounts):
+                calls = self.run_block(mount_rc=32, mounts="/dev/root / ext4 rw,relatime 0 0\n" + mounts)
+                self.assertEqual(calls, [
+                    "cp /opt/pim/boot/imx8mp*.dtb /root/boot/",
+                    "bash /opt/pim/bin/isi_ext_dtb_select.sh /root/boot",
+                    "umount /root/boot",
+                ])
+
+    def test_other_or_read_only_mount_is_not_reused(self):
+        for mounts in (
+            "/dev/mmcblk2p1 /root/boot vfat ro,relatime 0 0\n",
+            "/dev/mmcblk2p2 /root/boot ext4 rw,relatime 0 0\n",
+            "/dev/mmcblk2p1 /mnt/boot vfat rw,relatime 0 0\n",
+        ):
+            with self.subTest(mounts=mounts):
+                calls = self.run_block(mount_rc=32, mounts=mounts)
+                self.assertEqual(calls[0], "mount /dev/mmcblk2p1 /root/boot")
+                self.assertEqual(len(calls), 2, calls)
+                self.assertIn("mount /dev/mmcblk2p1 /root/boot failed", calls[1])
 
     def test_select_failure_still_unmounts(self):
         calls = self.run_block(select_rc=1)
