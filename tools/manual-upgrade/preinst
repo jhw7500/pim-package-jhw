@@ -47,6 +47,16 @@ require_no_writers() {
     done
 }
 
+# 녹화를 중단하기 전에 확인하되, 실제 정지 시점에는 상태를 다시 읽는다.
+if ! gate_state=$(systemctl show -p ActiveState --value pim-gate.service); then
+    echo "Cannot read pim-gate.service state before manual upgrade" >&2
+    exit 1
+fi
+case "$gate_state" in
+    active|inactive) ;;
+    *) echo "Check pim-gate.service before manual upgrade (ActiveState=$gate_state)" >&2; exit 1 ;;
+esac
+
 stop_unit cam-operate.service
 require_no_writers
 stop_unit sd-mount.service

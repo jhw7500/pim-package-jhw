@@ -56,9 +56,11 @@ stop)
     if [[ "$2" == sd-mount.service && "${BLOCK:-}" == restart ]]; then
         echo active > /run/cam-operate.service
     fi
+    if [[ $2 == pim-gate.service && ${BLOCK:-} == failed ]]; then exit 0; fi
     echo inactive > "/run/$2"
     ;;
 show)
+    if [[ $5 == pim-gate.service && ${BLOCK:-} == gate-query ]]; then exit 23; fi
     case "$3" in
     ActiveState) read -r state < "/run/$5"; echo "$state" ;;
     Result) echo success ;;
@@ -222,6 +224,28 @@ if [[ ${ROLLBACK_STATE:-installed} == installed ]]; then
     test ! -s "$r/run/actions"
     rmdir "$r/root/fwupgrade/.incomplete"
     intact
+    if [[ ! -f /input/recovery.deb && $expected != *~rc1 ]]; then
+        for block in failed gate-query; do
+            begin_case "preflight-$block" "$block"
+            if [[ $block == failed ]]; then echo failed > "$r/run/pim-gate.service"; fi
+            reject --force-confold
+            grep -qx 'show -p ActiveState --value pim-gate.service' "$r/run/actions"
+            if grep -q '^stop ' "$r/run/actions"; then cat "$r/run/actions"; exit 1; fi
+            if [[ $block == failed ]]; then
+                grep -Fq 'ActiveState=failed' failure.log
+            else
+                grep -Fq 'Cannot read pim-gate.service state' failure.log
+            fi
+            check_version "$version"
+            intact
+        done
+        begin_case preflight-inactive
+        echo inactive > "$r/run/pim-gate.service"
+        dpkg-deb -e "$subject" candidate-control
+        DPKG_FORCE=confold chroot "$r" /bin/bash -s -- upgrade "$version" < candidate-control/preinst
+        grep -qx 'stop sd-mount.service' "$r/run/actions"
+        if grep -qx 'stop pim-gate.service' "$r/run/actions"; then exit 1; fi
+    fi
     for block in cam-operate.service gstApp PIMCAM unknown sd-mount.service restart pim-gate.service; do
         begin_case "blocked-$block" "$block"
         reject --force-confold
