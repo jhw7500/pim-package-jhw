@@ -83,6 +83,21 @@
   off by default, so capture, recording and streaming in the default configuration are unchanged.
 - **Regular installation.** The build without a profile still uses the regular installer. In
   `DEBIAN/postinst` only the boot dtb step changed (#278).
+- **In-house 0.6.4 sync-back** (2026-12-23). The in-scope changes of GitLab PIM `78b11cc..07c4acf`:
+  - When `vsd` applies the network settings again, it runs `init.py` before `update_network.py` (GitLab vsd
+    `4756c89`).
+  - `upgrade_file/setup.sh` installs pimwebserver 1.1.4. That deb is not tracked in this repository and has to be
+    added by hand before packaging here.
+  - `dist/pim/opt/cis/bin/init.py` holds site-specific network settings and is now kept separately in each
+    repository. The 0.6.4 change of this file was not taken, and neither sync script changes the file in either
+    direction.
+- **Rebuilt binaries** (2026-12-23). gstApp (`98f246f`), max9296.ko (`8b36f5b`) and imx8_isi_ext.ko (`83a6e91`)
+  were rebuilt from the same commits without the path of the build PC's working folder. The executable code is
+  the same as in the previous builds; only the build ID, path strings and debug information differ. The three
+  files are identical to the ones in the in-house 1.0.0.15 package. That in-house deb was installed on a
+  development board with 2-channel recording and recorded 1920×1080 at 15 fps, and three regression cases on the
+  same board (3 and 4 channels 1920×1080 at 15 fps, 4 channels 1280×720 at 30 fps) passed without a retry. A deb
+  built from this repository with these binaries has not been installed yet.
 - **Relation to rc1.** The board-verified `1.0.0.15~rc1` deb (sha256 `bdca5486…`) predates the #276 and
   #297 fixes. The manual profile now builds 1.0.0.15, and rc1 devices can upgrade to it. The recovery DEB
   generator (`build_rollback.py`) stays specific to that rc1 deb.

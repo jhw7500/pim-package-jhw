@@ -855,6 +855,7 @@ bool Tcpsvr::Begin(uint16_t port) {
                         update_network_flag_ = false;
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-result"         
+                        system("python3 /opt/cis/bin/init.py");
                         system("python3 /opt/cis/bin/update_network.py");
 #pragma GCC diagnostic pop                         
                     }
