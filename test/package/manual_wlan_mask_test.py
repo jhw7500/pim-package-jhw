@@ -160,7 +160,7 @@ class ManualWlanPackageTest(unittest.TestCase):
             self.assertTrue((payload / HELPER).is_file())
             self.assertEqual(stat.S_IMODE((payload / HELPER).stat().st_mode), 0o755)
             self.assertEqual((payload / DROP_IN).read_text(),
-                "[Service]\nExecStartPre=-/usr/bin/python3 -B /" + HELPER + "\n")
+                "[Service]\nExecStartPre=/usr/bin/python3 -B /" + HELPER + "\n")
             manifest = payload / "opt/pim/etc/manual-upgrade.sha256"
             digested = {line.split()[1] for line in manifest.read_text().splitlines()}
             self.assertTrue({HELPER, DROP_IN}.issubset(digested))
