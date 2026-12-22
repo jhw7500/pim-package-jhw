@@ -109,13 +109,28 @@
   - A test build of the regular package (`1.0.0.15+278t1`, commit `40e0e59`) was installed on a 4-channel
     development board (2026-12-22). Exit status 0, and the default dtb on the boot partition kept its content.
     After the reboot, 600 s of 4-channel FHD 30 recording ran without a recovery action.
+  - The final regular deb (sha256 `9817d6d0…`, built from `7f79a6a`) was installed over that test build on the
+    same board (2026-12-22). dpkg printed a downgrade warning because `1.0.0.15+278t1` sorts above `1.0.0.15`.
+    Exit status 0, no `dpkg --audit` output. 308 of the 310 package files matched the deb; the other two are
+    model configuration files put back to their earlier values after the installation. Of the 13 compared
+    settings files (edgeconf, network, SSH, passwords and others) only `/etc/shadow` changed, because the
+    regular installer sets the passwords.
+  - In the first boot after that installation, MAX9296 preparation failed on ch1 or ch2 in every attempt, and
+    the recovery ladder went through gstApp restart, module reload and hard reset to one reboot. The next boot
+    recorded without a recovery action. This board logged the same failures before the installation, and the
+    driver module is the same file as in the test build. The four recordings were then HEVC 1920×1080, 59.8 s
+    and 1,793 frames, and CPU (4 cores = 100%, two 60 s windows) was 13.24 and 13.15% for the board and 6.34
+    and 6.37% for gstApp.
+  - One gstApp restart at second 25 on this board left all four channels of that minute playable (532 frames,
+    17.7 s, the part after the restart). The segments were already closed when the move started, so the wait
+    added by #316 did not run.
   - The recovery ladder was run once on a test build with the #286 changes by hiding one channel's files: two
     gstApp restarts, module reload, hard reset and reboot, the same steps and counts as in 1.0.0.4.
   - Not done on the board: manual installation from 1.0.0.14 or 1.0.0.14+wdt4 (arm64 isolation tests only),
-    installation of the final regular deb or zip, the record failures fixed by #276 and #297, a failed boot
-    partition mount (#278), the cable-disconnect recovery ladder with the #286 changes (repository tests only),
-    the reboot limit of manual-upgraded devices without WLAN at boot (repository tests only), and #316 with 4
-    channels, with recordings longer than 1 minute or installed from a deb.
+    installation of the final release zip, the record failures fixed by #276 and #297, a failed boot partition
+    mount (#278), the cable-disconnect recovery ladder with the #286 changes (repository tests only), the reboot
+    limit of manual-upgraded devices without WLAN at boot (repository tests only), and the wait added by #316
+    with 4 channels, with recordings longer than 1 minute or installed from a deb.
 
 ## Unreleased (2026-12-14)
 
