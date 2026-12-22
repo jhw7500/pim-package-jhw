@@ -208,7 +208,7 @@ gstApp이 `.VHL_CAM.capture.subsampling`, `.g2d_crop`, `.direct_yuv`를 직접 �
 |---|---|---|---|---|
 | `subsampling` | 정수 | 444 | 444 / 422 / 420 | turbo 캡처의 JPEG 색차 서브샘플링. 422·420은 CPU를 덜 쓴다. 다른 정수는 설정 검증을 통과하지만 gstApp이 경고를 남기고 444로 쓴다. 문자열·true/false는 검증에서 거부된다. |
 | `capture.g2d_crop` | true/false | true | true / false | 두 카메라가 한 프레임으로 오는 2채널 쌍에서 캡처 채널을 CPU 복사 대신 G2D가 잘라낸다. false면 이전의 `videocrop` 경로. 쌍에 채널이 하나뿐이면 효과 없음. |
-| `capture.direct_yuv` | true/false | false | true / false | turbo 캡처가 카메라 YUV를 RGB 변환 없이 압축한다. 켜면 444 요청은 4:2:2로 저장되고 사진의 명암이 이전과 다르다. 2채널 쌍·turbo·`capture.g2d_crop` true·`capture.instant` 0일 때만 적용되고, 아니면 false와 같게 동작한다. |
+| `capture.direct_yuv` | true/false | false | true / false | turbo 캡처가 카메라 YUV를 RGB 변환 없이 압축한다. 켜면 444 요청은 4:2:2로 저장된다. 1.0.0.15부터는 카메라의 제한 범위 값을 전체 범위로 넓혀 G2D 경로와 같은 밝기 범위·채도로 저장한다(그 전 판은 명암이 달랐다). 2채널 쌍·turbo·`capture.g2d_crop` true·`capture.instant` 0일 때만 적용되고, 아니면 false와 같게 동작한다. |
 
 JSON 불리언은 `true`/`false`여야 하며 `1`/`0` 정수는 설정 검증에서 거부됩니다. 이 키들은 `capture.enable`이 true일 때만 gstApp이 읽습니다.
 
