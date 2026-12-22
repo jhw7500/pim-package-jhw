@@ -29,6 +29,7 @@ GENERATED = (
     b"\tidentity=\"test-user\"\n\tpassword=\"test-password\"\n}\n"
     b"network={\n\tssid=\"open-fixture\"\n\tkey_mgmt=NONE\n}\n"
 )
+REGENERATED = GENERATED.replace(b"open-fixture", b"new-fixture")
 
 
 class ManualWlanMaskTest(unittest.TestCase):
@@ -51,12 +52,22 @@ class ManualWlanMaskTest(unittest.TestCase):
         self.config.chmod(0o600)
         self.marker.touch()
 
-    def apply(self, chmask, mask):
+    def apply(self, chmask, mask, during_update=None):
+        """during_update runs after each read of the config, before it is replaced."""
+        render = self.helper.render_config
+
+        def interrupted_render(*args):
+            result = render(*args)
+            if during_update:
+                during_update()
+            return result
+
         self.edgeconf.write_text(json.dumps({
             "NETWORK": {"WLAN0": {"chmask": chmask, "mask_freq": mask}}
         }), encoding="utf-8")
         resolver = SimpleNamespace(get_global_conf=lambda: str(self.edgeconf))
-        with patch.multiple(self.helper, MARKER=self.marker, NETPLAN_CONFIG=self.config):
+        with patch.multiple(self.helper, MARKER=self.marker, NETPLAN_CONFIG=self.config,
+                            render_config=interrupted_render):
             with patch.dict(sys.modules, {"getconfval": resolver}):
                 with redirect_stderr(io.StringIO()) as messages:
                     result = self.helper.main()
@@ -117,6 +128,94 @@ class ManualWlanMaskTest(unittest.TestCase):
         self.config.symlink_to(other)
         self.assertEqual(self.apply(True, [5745])[0], 1)
         self.assertEqual(other.read_bytes(), GENERATED)
+
+    def regenerate(self, content=REGENERATED):
+        """Replace the config with a new file, as Netplan does."""
+        fresh = self.config.with_name("fresh.conf")
+        fresh.write_bytes(content)
+        fresh.chmod(0o600)
+        self.config.unlink()
+        fresh.rename(self.config)
+
+    def assert_regenerated_config_is_masked(self, result):
+        updated = self.config.read_bytes()
+        self.assertIn(b"new-fixture", updated)
+        self.assertNotIn(b"open-fixture", updated)
+        self.assertEqual(updated.count(b"scan_freq=5745\n"), 3)
+        self.assertEqual(result, (0, ""))
+        self.assertEqual(list(self.config.parent.glob(".pim-wlan-mask-*")), [])
+
+    def test_in_place_change_with_same_timestamp_is_not_overwritten(self):
+        for _ in range(100):
+            self.config.write_bytes(GENERATED)
+            before = self.config.stat()
+            stamps = []
+
+            def rewrite():
+                if not stamps:
+                    self.config.write_bytes(REGENERATED)
+                    stamps.append(self.config.stat())
+
+            self.assert_regenerated_config_is_masked(self.apply(True, [5745], rewrite))
+            self.assertEqual(stamps[0].st_ino, before.st_ino)
+            if stamps[0].st_ctime_ns == before.st_ctime_ns:
+                return
+        self.skipTest("this filesystem never repeated a ctime")
+
+    def test_config_replaced_during_update_is_read_again(self):
+        changes = [self.regenerate]
+        self.assert_regenerated_config_is_masked(
+            self.apply(True, [5745], lambda: changes and changes.pop()()))
+
+    def test_config_missing_during_regeneration_is_retried(self):
+        changes = [self.config.unlink]
+
+        def finish_regeneration(_seconds):
+            self.config.write_bytes(REGENERATED)
+            self.config.chmod(0o600)
+
+        with patch("time.sleep", side_effect=finish_regeneration):
+            result = self.apply(True, [5745], lambda: changes and changes.pop()())
+        self.assertEqual(result, (0, ""))
+        self.assert_regenerated_config_is_masked(result)
+
+    def test_config_that_keeps_changing_is_left_as_generated(self):
+        versions = []
+
+        def rewrite():
+            versions.append(GENERATED + b"# revision %d\n" % len(versions))
+            self.regenerate(versions[-1])
+
+        rc, message = self.apply(True, [5745], rewrite)
+        self.assertEqual(self.config.read_bytes(), versions[-1])
+        self.assertEqual(rc, 1)
+        self.assertIn("changed during update", message)
+        self.assertGreater(len(versions), 1)
+        self.assertEqual(list(self.config.parent.glob(".pim-wlan-mask-*")), [])
+
+    @unittest.skipUnless(shutil.which("netplan"), "netplan is not installed")
+    def test_netplan_regeneration_during_update_is_read_again(self):
+        root = self.config.parent / "root"
+        source = root / "etc/netplan/test.yaml"
+        source.parent.mkdir(parents=True)
+
+        def generate(ssid):
+            source.write_text(
+                "network:\n  version: 2\n  renderer: networkd\n  wifis:\n"
+                "    wlp1s0:\n      access-points:\n        " + ssid + ": {}\n")
+            source.chmod(0o600)
+            subprocess.run(["netplan", "generate", "--root-dir", str(root)],
+                           check=True, capture_output=True, timeout=30)
+
+        generate("old-fixture")
+        self.config = root / "run/netplan/wpa-wlp1s0.conf"
+        changes = ["new-fixture"]
+        result = self.apply(True, [5745], lambda: changes and generate(changes.pop()))
+        updated = self.config.read_bytes()
+        self.assertIn(b'"new-fixture"', updated)
+        self.assertNotIn(b"old-fixture", updated)
+        self.assertEqual(updated.count(b"scan_freq=5745\n"), 1)
+        self.assertEqual(result, (0, ""))
 
 
 class ManualWlanPackageTest(unittest.TestCase):

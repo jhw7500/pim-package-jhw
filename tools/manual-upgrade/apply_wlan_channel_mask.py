@@ -8,6 +8,7 @@ import re
 import stat
 import sys
 import tempfile
+import time
 
 
 MARKER = Path("/opt/pim/etc/manual-upgrade.sha256")
@@ -21,6 +22,12 @@ OWNED_SETTINGS = re.compile(
 NETWORK_BLOCK = re.compile(rb"(^network=\{\n)(.*?^\}$)", re.MULTILINE | re.DOTALL)
 GLOBAL_FREQ_LIST = re.compile(rb"^[ \t]*freq_list[ \t]*=", re.MULTILINE)
 SCAN_FREQ = re.compile(rb"^[ \t]*scan_freq[ \t]*=", re.MULTILINE)
+ATTEMPTS = 5
+RETRY_DELAY = 0.1
+
+
+class ConfigChanged(ValueError):
+    """Netplan rewrote the WPA config during the update."""
 
 
 def read_mask():
@@ -65,20 +72,45 @@ def render_config(original, frequencies):
     return MASK_COMMENT + b"freq_list=" + frequencies + b"\n" + config, None
 
 
-def replace_config(path, original_stat, content):
+def open_config(path):
+    try:
+        return os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb")
+    except FileNotFoundError as error:
+        raise ConfigChanged("Netplan WPA config is missing") from error
+
+
+def replace_config(path, original_stat, original, content):
     with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".pim-wlan-mask-", delete=False) as temp:
         pending = Path(temp.name)
         try:
             os.fchmod(temp.fileno(), 0o600)
             temp.write(content)
             temp.close()
-            current_stat = path.lstat()
-            if (not os.path.samestat(original_stat, current_stat)
-                    or original_stat.st_ctime_ns != current_stat.st_ctime_ns):
-                raise ValueError("Netplan WPA config changed during update")
+            with open_config(path) as current:
+                # ctime alone can repeat within one kernel tick, so compare the bytes too.
+                current_stat = os.fstat(current.fileno())
+                if (not os.path.samestat(original_stat, current_stat)
+                        or original_stat.st_ctime_ns != current_stat.st_ctime_ns
+                        or current.read() != original):
+                    raise ConfigChanged("Netplan WPA config changed during update")
             pending.replace(path)
         finally:
             pending.unlink(missing_ok=True)
+
+
+def update_config(path, frequencies):
+    # Keep the original open so that a regenerated file cannot reuse its inode number.
+    with open_config(path) as config:
+        snapshot = os.fstat(config.fileno())
+        if (not stat.S_ISREG(snapshot.st_mode) or snapshot.st_uid != os.geteuid()
+                or stat.S_IMODE(snapshot.st_mode) != 0o600):
+            raise ValueError("expected an owner-only Netplan WPA config")
+        original = config.read()
+        updated, warning = render_config(original, frequencies)
+        if updated != original:
+            replace_config(path, snapshot, original, updated)
+    if warning:
+        raise ValueError(warning)
 
 
 def main():
@@ -87,18 +119,14 @@ def main():
 
     try:
         frequencies = read_mask()
-        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
-        with os.fdopen(os.open(NETPLAN_CONFIG, flags), "rb") as config:
-            snapshot = os.fstat(config.fileno())
-            if (not stat.S_ISREG(snapshot.st_mode) or snapshot.st_uid != os.geteuid()
-                    or stat.S_IMODE(snapshot.st_mode) != 0o600):
-                raise ValueError("expected an owner-only Netplan WPA config")
-            original = config.read()
-        updated, warning = render_config(original, frequencies)
-        if updated != original:
-            replace_config(NETPLAN_CONFIG, snapshot, updated)
-        if warning:
-            raise ValueError(warning)
+        for remaining in reversed(range(ATTEMPTS)):
+            try:
+                update_config(NETPLAN_CONFIG, frequencies)
+                break
+            except ConfigChanged:
+                if not remaining:
+                    raise
+                time.sleep(RETRY_DELAY)
     except (OSError, ValueError) as error:
         print("PIM WLAN channel mask: " + str(error), file=sys.stderr)
         return 1
