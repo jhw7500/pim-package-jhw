@@ -1,8 +1,8 @@
 # PIM Package Release Notes
 
-## Unreleased (2026-12-21)
+## Unreleased (2026-12-22)
 
-### 1.0.0.15 — Camera recovery record fixes and the manual-upgrade profile (issues #276, #297)
+### 1.0.0.15 — Camera recovery and recording fixes, lower monitoring CPU and the manual-upgrade profile (issues #276, #278, #286, #297, #307, #309, #310, #316)
 
 - Package version is `1.0.0.15`. `dpkg --compare-versions 1.0.0.15 gt 1.0.0.14` and
   `dpkg --compare-versions 1.0.0.15 gt 1.0.0.15~rc1` are true.
@@ -18,16 +18,46 @@
   (`reboot_fallback` and others) kept ending with 70 even after a reboot or a daemon restart. Boot
   reconcile no longer treats a FAILED request with both rc and finished_at null as finished, and closes it
   as interrupted (rc 70) when its owner is not valid. A finish failure is logged.
-- **Manual-upgrade profile (PR #300, #301).** A `PIM_PACKAGE_PROFILE=manual-upgrade` build puts the
+- **Recording after an app restart (#316, PR #317).** When gstApp was restarted in the middle of a minute, the
+  completion marker of the old process made `chk_cam_operate.sh` move the new segment of the same name to the SD
+  card while gstApp was still writing it. Every channel of that minute was left without a `moov` box and could
+  not be played. The move now waits while gstApp holds a video segment of that session open, for at most the
+  recording length plus 75 seconds from the start of the session. When the new process starts writing in the
+  same minute, the part recorded before the restart is still overwritten. On a 2-channel development board with
+  only this script replaced, a restart at second 25 left both channels without `moov` with the old script and
+  gave 312 playable frames on each channel with the new one.
+- **Monitoring CPU (#286, PR #303, #304, #305).** The disk usage monitor, the camera monitor loop and the
+  background check loop start fewer processes per pass. On a development board with the CPU clock fixed at
+  1.6 GHz (4 cores = 100%), board CPU went from 15.51 to 13.18% with 4-channel FHD 30 and from 9.24 to 7.27%
+  with 2-channel FHD 15. What changes besides CPU:
+  - `chk_cam_connect.sh` writes its debug OK and `CAMx CAMy disable` lines only when the state changes or 300
+    seconds have passed.
+  - The CPU temperature mark is set only when two reads in a row are out of range.
+  - A camera monitor pass takes 2.27 s on average, about 9% less than the 2.4 to 2.6 s seen before (not measured
+    again with the same tool). The monitor counts time per pass, so its limits are reached that much earlier in
+    real time.
+- **vcm (#307, PR #308).** The SRT thread took its period in milliseconds as microseconds and woke up about
+  1,700 times per second. It now sleeps until the next cue. On a development board its context switches went
+  from 1,734.8 to 4.1 per second and vcm CPU from 0.73 and 0.72% to 0.10 and 0.09%. The cue interval (500 ms)
+  and the cue count are unchanged. When the settings have no `srt_period`, the 500 ms default now applies;
+  before, no cues were written in that case.
+- **Boot dtb files (#278, PR #312).** The package now carries only `imx8mp-evk.dtb` and the built-in-ISI
+  replacement `builtin-isi/imx8mp-evk.dtb`; the default dtb itself is unchanged. `imx8mp-evk-12m`, `-16m`,
+  `-18m`, `-spdif-lb` and `-pre-iim42652` are no longer packaged, and copies already on the boot partition stay
+  there. The regular installer copies the dtb only when the boot partition is mounted and otherwise logs an
+  error; before, a failed mount left the old boot dtb in place without a message.
+- **Manual-upgrade profile (#309, PR #300, #301, #313).** A `PIM_PACKAGE_PROFILE=manual-upgrade` build puts the
   installer in `tools/manual-upgrade/` on the `release/pim` copy and produces `pim-mp-1.0.0.15-manual.deb`
   (Version 1.0.0.15; the file name tells it apart from the regular deb of the same version). It
   installs only when the installed version is `1.0.0.14`, `1.0.0.14+wdt4` or `1.0.0.15~rc1` and with
-  `dpkg --force-confold -i`. It confirms that the recording services and writers are stopped, and keeps the
-  field values of four authentication, network and model configuration files as conffiles. Its `postinst`
+  `dpkg --force-confold -i`. Before it stops the recording it checks `pim-gate`, and ends with the cause when
+  that state cannot be read or is neither active nor inactive. It confirms that the recording services and
+  writers are stopped, and keeps the field values of four authentication, network and model configuration
+  files as conffiles. Its `postinst`
   only checks the sha256 of the five replaced executables and of the WLAN channel mask helper and drop-in, and
   does not reset settings or passwords like the regular installer. The procedure is in
   `tools/manual-upgrade/README.md`.
-- **WLAN channel mask on manual upgrades (PR #314).** Right before WPA starts, the manual package applies
+- **WLAN channel mask on manual upgrades (#310, PR #314).** Right before WPA starts, the manual package applies
   `chmask` and `mask_freq` from `edgeconf` to the Netplan runtime configuration. WPA does not start when the
   settings cannot be read or the mask cannot be applied. Turning the mask off at run time makes
   `update_network.py` apply Netplan again. Devices not installed from the manual package behave as before.
@@ -44,8 +74,8 @@
   With `capture.direct_yuv` on, the capture expands the camera's narrow-range values to full range while it
   splits YUY2 into planes, so its JPEGs have the same luma range and saturation as the G2D path. `direct_yuv` is
   off by default, so capture, recording and streaming in the default configuration are unchanged.
-- **Regular installation.** The build without a profile and the regular installer (`DEBIAN/postinst`) are
-  unchanged.
+- **Regular installation.** The build without a profile still uses the regular installer. In
+  `DEBIAN/postinst` only the boot dtb step changed (#278).
 - **Relation to rc1.** The board-verified `1.0.0.15~rc1` deb (sha256 `bdca5486…`) predates the #276 and
   #297 fixes. The manual profile now builds 1.0.0.15, and rc1 devices can upgrade to it. The recovery DEB
   generator (`build_rollback.py`) stays specific to that rc1 deb.
@@ -69,9 +99,22 @@
     and 6.38% after restoring the original binary). With the service stopped and the new binary started
     directly, the 10th-percentile luma of four `direct_yuv` captures was 0 in all of them (4 to 10 with the
     build before the fix).
+  - A later manual deb (sha256 `7c12dfc8…`, built from `f49f189`) was installed over `1.0.0.15~rc1` on another
+    development board with 2-channel recording (2026-12-22). It contains gstApp `98f246f` and all changes above
+    except #316 and the dtb step of the regular installer. Exit status 0, no `dpkg --audit` output, all 7 hashes
+    in the marker file matched, and the edgeconf and netplan settings kept their hashes. After the reboot the
+    running VSD executable matched the installed file, the watchdog was active and both channels recorded.
+  - On the same board, with the channel mask on (5240 MHz) WPA started after the settings check, connected on
+    5240 and scanned only 5240. Turning the mask off at run time and booting with it off both removed the limit.
+  - A test build of the regular package (`1.0.0.15+278t1`, commit `40e0e59`) was installed on a 4-channel
+    development board (2026-12-22). Exit status 0, and the default dtb on the boot partition kept its content.
+    After the reboot, 600 s of 4-channel FHD 30 recording ran without a recovery action.
+  - The recovery ladder was run once on a test build with the #286 changes by hiding one channel's files: two
+    gstApp restarts, module reload, hard reset and reboot, the same steps and counts as in 1.0.0.4.
   - Not done on the board: manual installation from 1.0.0.14 or 1.0.0.14+wdt4 (arm64 isolation tests only),
-    the regular deb or zip installation, the #276 and #297 recovery paths (camera hard reset and
-    `reboot_fallback`), and installation of a deb that contains gstApp `98f246f`.
+    installation of the final regular deb or zip, the record failures fixed by #276 and #297, a failed boot
+    partition mount (#278), and #316 with 4 channels, with recordings longer than 1 minute or installed from a
+    deb.
 
 ## Unreleased (2026-12-14)
 
