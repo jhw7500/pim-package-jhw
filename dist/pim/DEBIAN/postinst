@@ -460,13 +460,21 @@ fi
   fi
 
   echo "update dtb"
-  mount /dev/mmcblk2p1 /root/boot
-  cp /opt/pim/boot/imx8mp*.dtb /root/boot/
-  # imx8mp-evk.dtb names the external ISI driver; keep it only if that module loads here.
-  if ! bash /opt/pim/bin/isi_ext_dtb_select.sh /root/boot; then
-    logger -s -p local0.err "[$KEY][$tag:$LINENO] isi_ext_dtb_select.sh failed: check /root/boot/imx8mp-evk.dtb"
+  # Copy only into the mounted boot partition: after a failed mount /root/boot is a plain rootfs
+  # directory and the boot dtb would silently stay old.  A writable mount left by an interrupted
+  # earlier run is reused, because mounting the same device there again fails.  Files already on
+  # the partition are kept.
+  if awk '$1 == "/dev/mmcblk2p1" && $2 == "/root/boot" && $4 ~ /^rw(,|$)/ {found=1} END {exit !found}' /proc/mounts ||
+    mount /dev/mmcblk2p1 /root/boot; then
+    cp /opt/pim/boot/imx8mp*.dtb /root/boot/
+    # imx8mp-evk.dtb names the external ISI driver; keep it only if that module loads here.
+    if ! bash /opt/pim/bin/isi_ext_dtb_select.sh /root/boot; then
+      logger -s -p local0.err "[$KEY][$tag:$LINENO] isi_ext_dtb_select.sh failed: check /root/boot/imx8mp-evk.dtb"
+    fi
+    umount /root/boot
+  else
+    logger -s -p local0.err "[$KEY][$tag:$LINENO] mount /dev/mmcblk2p1 /root/boot failed: boot dtb not updated"
   fi
-  umount /root/boot
 
   echo "set id, passwd"
   (echo root; echo root;) | passwd root
