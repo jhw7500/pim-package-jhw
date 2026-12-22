@@ -6,6 +6,10 @@
 # 하드웨어 없이 동작한다. 실패가 하나라도 있으면 종료코드 1.
 cd "$(dirname "$0")" || exit 1
 
+# CI 가 실제로 돈 시험을 확인하려고 주는 기록 파일
+ran_file=${CAMERA_TESTS_RAN_FILE:-}
+unset CAMERA_TESTS_RAN_FILE
+
 VERBOSE=0
 [ "$1" = "-v" ] && VERBOSE=1
 
@@ -41,6 +45,7 @@ TESTS=(
 
 fail=0
 for t in "${TESTS[@]}"; do
+    start=$SECONDS
     if [ "$VERBOSE" -eq 1 ]; then
         echo "═══ $t ═══"
         bash "$t" && r=0 || r=1
@@ -50,11 +55,12 @@ for t in "${TESTS[@]}"; do
         [ "$r" -ne 0 ] && { echo "$out"; echo; }
     fi
     if [ "$r" -eq 0 ]; then
-        printf "PASS  %s\n" "$t"
+        printf "PASS  %s (%d초)\n" "$t" "$((SECONDS - start))"
     else
-        printf "FAIL  %s\n" "$t"
+        printf "FAIL  %s (%d초)\n" "$t" "$((SECONDS - start))"
         fail=1
     fi
+    [ -z "$ran_file" ] || echo "cam_link/$t" >> "$ran_file"
 done
 
 echo

@@ -41,9 +41,10 @@ on:
       - '.github/workflows/camera-tests.yml'
   workflow_dispatch:
 
+# 시험을 세 묶음으로 나눠 러너 세 대에서 동시에 돌리고, camera-tests 작업이 결과를 모은다.
 jobs:
-  camera-tests:
-    name: Camera Test Suites
+  camera-test-group:
+    name: Camera Tests (${{ matrix.group }}/3)
     # 다른 워크플로우는 vars 가 'true' 일 때만 도는 opt-in 이다. 테스트는 반대로
     # 기본 실행하고 명시적으로 끌 수 있게 한다. 변수를 설정하지 않아 조용히
     # 건너뛰면, 이 워크플로우가 메우려는 공백이 그대로 재현되기 때문이다.
@@ -54,6 +55,18 @@ jobs:
     # 보드 버전으로 돌려 그 격차를 막는다. ubuntu-24.04 러너에는 3.8 빌드가
     # 없으므로 22.04 를 명시한다.
     runs-on: ubuntu-22.04
+
+    strategy:
+      # 한 묶음이 실패해도 나머지 묶음의 결과를 끝까지 본다.
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3]
+
+    # 묶음마다 이름이 다른 출력 하나만 채운다. 이름이 같으면 마지막 묶음이 덮어쓴다.
+    outputs:
+      ran1: ${{ steps.ran.outputs.ran1 }}
+      ran2: ${{ steps.ran.outputs.ran2 }}
+      ran3: ${{ steps.ran.outputs.ran3 }}
 
     steps:
       - name: Checkout code
@@ -94,18 +107,68 @@ jobs:
           echo "flock:   $(flock --version | head -1)"
           echo "script:  $(script --version | head -1)"
 
+      - name: Set the record of tests that ran
+        run: echo "CAMERA_TESTS_RAN_FILE=$RUNNER_TEMP/camera-tests-ran.txt" >> "$GITHUB_ENV"
+
       # 두 스위트 모두 카메라 보드 없이 동작한다. 실제 I2C/V4L2 장치를 열지 않고
       # DMA helper 와 /proc/uptime 원본을 환경변수로 주입한다.
       - name: camera_health suite
-        run: bash test/camera_health/run_all.sh
+        run: bash test/camera_health/run_all.sh ${{ matrix.group }}
 
       - name: cam_link suite
+        if: matrix.group == 2
         run: bash test/cam_link/run_all.sh
 
       - name: network config validation suite
-        run: >-
-          python3 -m unittest discover -s test
-          -p 'test_update_network_validation.py' -v
+        if: matrix.group == 2
+        run: |
+          python3 -m unittest discover -s test -p 'test_update_network_validation.py' -v
+          echo test_update_network_validation.py >> "$CAMERA_TESTS_RAN_FILE"
+
+      - name: Publish the record of tests that ran
+        id: ran
+        run: echo "ran${{ matrix.group }}=$(tr '\n' ' ' < "$CAMERA_TESTS_RAN_FILE")" >> "$GITHUB_OUTPUT"
+
+  camera-tests:
+    name: Camera Test Suites
+    needs: camera-test-group
+    # 건너뛴 작업은 GitHub 에서 성공으로 보인다. 묶음이 실패하거나 취소돼도 이 작업은 돌아서 실패로 끝나야 한다.
+    if: ${{ always() && vars.CAMERA_TESTS_ENABLED != 'false' }}
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Check the group results
+        env:
+          RESULT: ${{ needs.camera-test-group.result }}
+        run: |
+          echo "세 묶음의 결과: $RESULT"
+          [ "$RESULT" = success ]
+
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      # 러너 목록이나 묶음에서 빠진 시험, 두 번 돈 시험이 있으면 여기서 실패한다.
+      - name: Check that every test ran exactly once
+        env:
+          RAN: >-
+            ${{ needs.camera-test-group.outputs.ran1 }}
+            ${{ needs.camera-test-group.outputs.ran2 }}
+            ${{ needs.camera-test-group.outputs.ran3 }}
+        run: |
+          cd test
+          files=$({
+            find camera_health cam_link -maxdepth 1 \( -name '*_test.sh' -o -name '*_test.py' \
+              -o -name 'test_*.sh' -o -name 'test_*.py' \)
+            echo test_update_network_validation.py
+          } | sort)
+          ran=$(tr -s ' ' '\n' <<< "$RAN" | sed '/^$/d' | sort)
+          if ! diff <(echo "$files") <(echo "$ran"); then
+            echo "::error::시험 파일(<)과 실제로 돈 시험(>)이 다르다"
+            exit 1
+          fi
+          echo "시험 $(wc -l <<< "$files")개가 한 번씩 돌았다"
 
       - name: Summary
         if: always()
@@ -113,7 +176,7 @@ jobs:
           {
             echo "## Camera Test Suites"
             echo ""
-            echo "Python: \`$(python3 --version)\` (타깃 보드와 동일 계열)"
+            echo "Python 3.8(타깃 보드와 동일 계열), 세 묶음 동시 실행"
             echo ""
             echo "- \`test/camera_health/run_all.sh\` — health-v1 schema, config expectation,"
             echo "  capture probe, MAX9296 producer, package executable mode, shadow"
