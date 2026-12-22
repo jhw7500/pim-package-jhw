@@ -20,10 +20,10 @@
   as interrupted (rc 70) when its owner is not valid. A finish failure is logged.
 - **Recording after an app restart (#316, PR #317).** When gstApp was restarted in the middle of a minute, the
   completion marker of the old process made `chk_cam_operate.sh` move the new segment of the same name to the SD
-  card while gstApp was still writing it. Every channel of that minute was left without a `moov` box and could
-  not be played. The move now waits while gstApp holds a video segment of that session open, for at most the
-  recording length plus 75 seconds from the start of the session. When the new process starts writing in the
-  same minute, the part recorded before the restart is still overwritten. On a 2-channel development board with
+  card while gstApp was still writing it. Most or all channels of that minute were left without a `moov` box
+  and could not be played. The move now waits while gstApp holds a video segment of that session open, for at
+  most the recording length plus 75 seconds from the start of the session. When the new process starts writing in
+  the same minute, the part recorded before the restart is still overwritten. On a 2-channel development board with
   only this script replaced, a restart at second 25 left both channels without `moov` with the old script and
   gave 312 playable frames on each channel with the new one.
 - **Monitoring CPU (#286, PR #303, #304, #305).** The disk usage monitor, the camera monitor loop and the
@@ -113,8 +113,9 @@
     gstApp restarts, module reload, hard reset and reboot, the same steps and counts as in 1.0.0.4.
   - Not done on the board: manual installation from 1.0.0.14 or 1.0.0.14+wdt4 (arm64 isolation tests only),
     installation of the final regular deb or zip, the record failures fixed by #276 and #297, a failed boot
-    partition mount (#278), and #316 with 4 channels, with recordings longer than 1 minute or installed from a
-    deb.
+    partition mount (#278), the cable-disconnect recovery ladder with the #286 changes (repository tests only),
+    the reboot limit of manual-upgraded devices without WLAN at boot (repository tests only), and #316 with 4
+    channels, with recordings longer than 1 minute or installed from a deb.
 
 ## Unreleased (2026-12-14)
 
