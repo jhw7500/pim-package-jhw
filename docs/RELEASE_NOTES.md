@@ -35,6 +35,10 @@
   that sees no WLAN within 60 seconds at boot reboots at most 3 times in a row (count in
   `/var/lib/pim-cis/wlan_reboots`, removed on a boot that finds WLAN). Start behaviour without the marker is
   unchanged.
+- **gstApp (jhw7500/gstApp#177, gstApp issue #171).** gstApp is now the `98f246f` build (previously `d7529e6`).
+  With `capture.direct_yuv` on, the capture expands the camera's narrow-range values to full range while it
+  splits YUY2 into planes, so its JPEGs have the same luma range and saturation as the G2D path. `direct_yuv` is
+  off by default, so capture, recording and streaming in the default configuration are unchanged.
 - **Regular installation.** The build without a profile and the regular installer (`DEBIAN/postinst`) are
   unchanged.
 - **Relation to rc1.** The board-verified `1.0.0.15~rc1` deb (sha256 `bdca5486…`) predates the #276 and

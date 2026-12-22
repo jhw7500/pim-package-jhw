@@ -25,6 +25,9 @@
 - **수동 업그레이드 표식**(`/opt/pim/etc/manual-upgrade.sha256`)이 있으면 `fwdriver`·`cis.sh` 는 기동 때 자동 업데이트·인증·
   네트워크 초기화를 부르지 않는다. 또 부팅 때 60초 안에 WLAN 이 보이지 않으면 연속 3회까지만 재부팅한다(횟수
   `/var/lib/pim-cis/wlan_reboots`, WLAN 을 찾은 부팅에서 지운다). 표식이 없는 장비의 기동 동작은 그대로다.
+- **gstApp(jhw7500/gstApp#177, gstApp 이슈 #171)**: gstApp 을 `98f246f` 빌드로 바꿨다(직전 `d7529e6`). `capture.direct_yuv` 를
+  켠 캡처는 YUY2 를 평면으로 나누면서 카메라의 제한 범위 값을 전체 범위로 넓혀, G2D 경로와 같은 밝기 범위·채도의 JPEG 를
+  만든다. direct_yuv 는 기본 끔이라 기본 구성의 캡처·녹화·스트림은 그대로다.
 - **일반 설치**: 프로필 없는 빌드와 일반 설치기(`DEBIAN/postinst`)는 바뀌지 않았다.
 - **rc1 과의 관계**: 보드에서 확인한 `1.0.0.15~rc1` deb(sha256 `bdca5486…`)는 #276·#297 수정 전 기준이다. 수동 프로필은
   이제 1.0.0.15 를 만들고, rc1 장비도 이 판으로 올릴 수 있다. 복구 DEB 생성기(`build_rollback.py`)는 그 rc1 deb 전용으로
