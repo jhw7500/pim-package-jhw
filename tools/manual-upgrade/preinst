@@ -20,6 +20,16 @@ if [[ -e /root/fwupgrade/.incomplete ]]; then
     echo "Resolve the unfinished firmware update first" >&2
     exit 1
 fi
+# postinst가 모델에 따라 LED 제어를 정하므로, 녹화를 중단하기 전에 모델을 확인한다.
+model=
+model_re='"model_name"[[:space:]]*:[[:space:]]*"([^"]*)"'
+if [[ -r /etc/cts/model_info.json && $(< /etc/cts/model_info.json) =~ $model_re ]]; then
+    model=${BASH_REMATCH[1]}
+fi
+case "$model" in
+  cis-a2|cis-a4|cis-c2|pim-a2|pim-a4|pim-c2|pim-x2|pim-x4) ;;
+  *) echo "Unknown model in /etc/cts/model_info.json: ${model:-missing}" >&2; exit 1 ;;
+esac
 
 inactive() {
     local state

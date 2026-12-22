@@ -45,7 +45,13 @@ cp -L /lib/aarch64-linux-gnu/{libpthread.so.0,libyaml-0.so.2,libjsoncpp.so.1,lib
 mkdir -p "$r/usr/lib/locale" "$r/var/run"
 cp -a /usr/lib/locale/C.UTF-8 "$r/usr/lib/locale/"
 ln -s bash "$r/bin/sh"
-echo 'db_get() { RET=pim-x4; }' > "$r/usr/share/debconf/confmodule"
+# cis 모델의 postinst는 change_line.sh로 LED 줄을 바꾸므로 실제 grep과 sed가 필요하다.
+cp -L /bin/{grep,sed} "$r/bin/"
+ldd /bin/{grep,sed} | while read -r _ arrow lib _; do
+    if [[ $arrow == '=>' && $lib == /* ]]; then cp -L "$lib" "$r/lib/aarch64-linux-gnu/"; fi
+done
+# debconf의 모델은 아래 set_model cis-a2와 같다. 실제 장비도 일반 설치기가 두 값을 같게 만든다.
+echo 'db_get() { RET=cis-a2; }' > "$r/usr/share/debconf/confmodule"
 cat > "$r/bin/systemctl" <<'END'
 #!/bin/bash
 set -eu
@@ -170,6 +176,13 @@ for f in "${settings[@]}"; do
 done
 chmod 644 "$r/etc/defaultconf.json"
 chmod 755 "$r/etc/cts/model_override.json"
+# 장비의 모델 파일은 일반 설치기가 init_model.sh로 만들며 패키지에는 없다.
+dpkg-deb --fsys-tarfile /input/update.deb | tar -xO ./opt/cis/bin/init_model.sh > init_model.sh
+set_model() {
+    chroot "$r" /bin/bash -s -- "$1" < init_model.sh
+}
+set_model cis-a2
+settings+=(etc/cts/model_info.json)
 
 snapshot() {
     (cd "$r"; sha256sum "${settings[@]}"; stat -c '%n %a %u %g' "${settings[@]}")
@@ -245,6 +258,26 @@ if [[ ${ROLLBACK_STATE:-installed} == installed ]]; then
         DPKG_FORCE=confold chroot "$r" /bin/bash -s -- upgrade "$version" < candidate-control/preinst
         grep -qx 'stop sd-mount.service' "$r/run/actions"
         if grep -qx 'stop pim-gate.service' "$r/run/actions"; then exit 1; fi
+        for model in none missing; do
+            begin_case "model-$model"
+            rm "$r/etc/cts/model_info.json"
+            if [[ $model == none ]]; then echo '{"model_name":"none"}' > "$r/etc/cts/model_info.json"; fi
+            reject --force-confold
+            grep -Fq "Unknown model in /etc/cts/model_info.json: $model" failure.log
+            test ! -s "$r/run/actions"
+            check_version "$version"
+            if [[ -f /input/original.deb && $version == 1.0.0.14 ]]; then
+                # 1.0.0.14의 postinst는 되감기(abort-upgrade)에서 debconf의 모델로 이 파일을 다시 쓴다.
+                grep -q '"model_name":"cis-a2"' "$r/etc/cts/model_info.json"
+                echo "PASS model file rewritten by the 1.0.0.14 rollback"
+            elif [[ $model == none ]]; then
+                grep -qx '{"model_name":"none"}' "$r/etc/cts/model_info.json"
+            else
+                test ! -e "$r/etc/cts/model_info.json"
+            fi
+            set_model cis-a2
+            intact
+        done
     fi
     for block in cam-operate.service gstApp PIMCAM unknown sd-mount.service restart pim-gate.service; do
         begin_case "blocked-$block" "$block"
@@ -273,6 +306,21 @@ if [[ -f /input/recovery.deb ]]; then
 fi
 intact
 grep -qx '/bin/sync' "$r/run/actions"
+if [[ ! -f /input/recovery.deb && $expected != *~rc1 ]]; then
+    checker=opt/pim/bin/BG_Check_for_pim.sh
+    dpkg-deb --fsys-tarfile "$subject" | tar -xO "./$checker" > packaged-checker
+    grep -qx '    /opt/pim/bin/led_ctrl.sh 2>/dev/null' packaged-checker
+    sed 's?^    /opt/pim/bin/led_ctrl.sh 2>/dev/null$?    #/opt/pim/bin/led_ctrl.sh 2>/dev/null?' packaged-checker |
+        cmp - "$r/$checker"
+    echo "PASS cis LED call disabled"
+    # 같은 postinst를 pim 모델로 돌리면 패키지 내용이 그대로 남아야 한다.
+    cat packaged-checker > "$r/$checker"
+    set_model pim-x4
+    chroot "$r" /bin/bash -s -- configure "$version" < candidate-control/postinst
+    cmp packaged-checker "$r/$checker"
+    echo "PASS pim LED call kept"
+    set_model cis-a2
+fi
 # 설치된 두 시작 스크립트에 실제 네트워크와 장치 대신 명령 대역을 제공한다.
 cat > "$r/bin/python3" <<'END'
 #!/bin/bash
