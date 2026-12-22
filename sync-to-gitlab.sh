@@ -301,6 +301,7 @@ rsync_dry_raw() {
         --exclude='upgrade_file/dpkg/pimwebserver_*.deb' \
         --exclude='dist/pim/opt/pim/driver/sc16is7xx_ext.ko' \
         --exclude='dist/pim/opt/pim/driver/laird_backport.tar' \
+        --exclude='dist/pim/opt/cis/bin/init.py' \
         "$@") || rc=$?
     if [ "$rc" -ne 0 ]; then
         echo "rsync 실패(rc=${rc}) — 위 오류 참고" >&2
@@ -506,6 +507,7 @@ sync_submodule() {
             --exclude='upgrade_file/dpkg/pimwebserver_*.deb' \
             --exclude='dist/pim/opt/pim/driver/sc16is7xx_ext.ko' \
             --exclude='dist/pim/opt/pim/driver/laird_backport.tar' \
+            --exclude='dist/pim/opt/cis/bin/init.py' \
             "${GITHUB_REPO}/${subdir}/" "${GITLAB_REPO}/${subdir}/"
         echo "  [DRY-RUN] commit/push 건너뜀"
         return 0
@@ -519,6 +521,7 @@ sync_submodule() {
         --exclude='upgrade_file/dpkg/pimwebserver_*.deb' \
         --exclude='dist/pim/opt/pim/driver/sc16is7xx_ext.ko' \
         --exclude='dist/pim/opt/pim/driver/laird_backport.tar' \
+        --exclude='dist/pim/opt/cis/bin/init.py' \
         "${GITHUB_REPO}/${subdir}/" "${GITLAB_REPO}/${subdir}/"
 
     local sync_msg
@@ -600,6 +603,7 @@ sync_pim() {
             --exclude='upgrade_file/dpkg/pimwebserver_*.deb' \
             --exclude='dist/pim/opt/pim/driver/sc16is7xx_ext.ko' \
             --exclude='dist/pim/opt/pim/driver/laird_backport.tar' \
+            --exclude='dist/pim/opt/cis/bin/init.py' \
             "${rsync_includes[@]}" \
             --exclude='*' \
             "${GITHUB_REPO}/" "${GITLAB_REPO}/"
@@ -613,6 +617,7 @@ sync_pim() {
         --exclude='upgrade_file/dpkg/pimwebserver_*.deb' \
         --exclude='dist/pim/opt/pim/driver/sc16is7xx_ext.ko' \
         --exclude='dist/pim/opt/pim/driver/laird_backport.tar' \
+        --exclude='dist/pim/opt/cis/bin/init.py' \
         "${rsync_includes[@]}" \
         --exclude='*' \
         "${GITHUB_REPO}/" "${GITLAB_REPO}/"

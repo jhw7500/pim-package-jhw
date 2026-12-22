@@ -302,7 +302,7 @@ echo '{"PROGRESS":'"$prog_per"',"MSG":"Check pimwebserver"}'
 cd ${BASEDIR}/dpkg
 
 package="pimwebserver"
-target_ver="1.1.3"
+target_ver="1.1.4"
 deb_file="pimwebserver_${target_ver}_all.deb"
 installed_ver=$(dpkg-query -W -f='${Version}' "$package" 2>/dev/null)
 

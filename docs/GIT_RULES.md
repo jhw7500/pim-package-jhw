@@ -117,6 +117,7 @@ git commit -m "docs: GIT_RULES 문서 추가"
 | `build.sh`가 패키지에 넣는 문서(`docs/max9296/V4L2_CTRL_GUIDE.md`, `docs/camera-startup-timing.md`) | `jkpark/pim-package` 본체 | 파일 allowlist |
 | `.github/binary-manifest.json` | 각 저장소 로컬 | 동기화 안 함 — 저장소별 바이너리 증명서 |
 | `dist/pim/opt/pim/driver/laird_backport.tar` | 각 저장소 로컬 | 검사·동기화 안 함 — Summit 아카이브는 별도 관리 |
+| `dist/pim/opt/cis/bin/init.py` | 각 저장소 로컬 | 동기화 안 함 — 현장별 망 설정이 저장소마다 다름 |
 | 그 밖의 `docs/`, `test/`, `.github/workflows/` | 동기화 안 함 | GitHub 전용 또는 저장소별 문서 |
 
 정확한 파일 목록은 `sync-to-gitlab.sh`와 `sync-from-gitlab.sh`의
@@ -126,6 +127,8 @@ git commit -m "docs: GIT_RULES 문서 추가"
 바이너리와 함께 갱신하고 `tools/verify_binaries.py --strict`로 검증한다.
 `laird_backport.tar`는 이 매니페스트 검사와 양방향 동기화에서 모두 제외하며,
 GitHub·GitLab 패키지에 이미 있는 파일을 각각 그대로 보존한다.
+`init.py`도 양방향 동기화에서 제외한다. 한쪽에서 고친 내용이 다른 쪽에도 필요하면 그 부분만
+손으로 옮긴다.
 `hantro_vc8000e_ext.ko`(VPU 인코더 수정 모듈, 소스 `jhw7500/imx-hantro`)는 `dist/`의 다른
 드라이버처럼 GitLab으로 동기화한다. 사내 정식 패키지에도 #191 수정이 들어가야 하기 때문이다(#196).
 매니페스트는 동기화하지 않으므로, 처음 반영할 때 GitLab 쪽 `.github/binary-manifest.json`에 같은
