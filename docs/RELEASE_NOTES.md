@@ -24,8 +24,13 @@
   installs only when the installed version is `1.0.0.14`, `1.0.0.14+wdt4` or `1.0.0.15~rc1` and with
   `dpkg --force-confold -i`. It confirms that the recording services and writers are stopped, and keeps the
   field values of four authentication, network and model configuration files as conffiles. Its `postinst`
-  only checks the sha256 of the five replaced executables and does not reset settings or passwords like the
-  regular installer. The procedure is in `tools/manual-upgrade/README.md`.
+  only checks the sha256 of the five replaced executables and of the WLAN channel mask helper and drop-in, and
+  does not reset settings or passwords like the regular installer. The procedure is in
+  `tools/manual-upgrade/README.md`.
+- **WLAN channel mask on manual upgrades (PR #314).** Right before WPA starts, the manual package applies
+  `chmask` and `mask_freq` from `edgeconf` to the Netplan runtime configuration. WPA does not start when the
+  settings cannot be read or the mask cannot be applied. Turning the mask off at run time makes
+  `update_network.py` apply Netplan again. Devices not installed from the manual package behave as before.
 - **VSD.** Reports the installed pim-mp version, keeps the exit result of the update child process as
   status, and refuses a duplicate request while one runs. It prepares the command pipe on restart.
 - **fwdriver.** `upgrade` accepts exactly one update file or directory, refuses links and `--boot`, and

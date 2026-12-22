@@ -1,5 +1,6 @@
 """Manual-profile WLAN mask regression tests with temporary files."""
 
+import configparser
 import importlib.util
 import io
 import json
@@ -65,9 +66,12 @@ class ManualWlanMaskTest(unittest.TestCase):
         self.edgeconf.write_text(json.dumps({
             "NETWORK": {"WLAN0": {"chmask": chmask, "mask_freq": mask}}
         }), encoding="utf-8")
-        resolver = SimpleNamespace(get_global_conf=lambda: str(self.edgeconf))
+        return self.run_helper(self.edgeconf, interrupted_render)
+
+    def run_helper(self, edgeconf, render=None):
+        resolver = SimpleNamespace(get_global_conf=lambda: str(edgeconf))
         with patch.multiple(self.helper, MARKER=self.marker, NETPLAN_CONFIG=self.config,
-                            render_config=interrupted_render):
+                            render_config=render or self.helper.render_config):
             with patch.dict(sys.modules, {"getconfval": resolver}):
                 with redirect_stderr(io.StringIO()) as messages:
                     result = self.helper.main()
@@ -117,6 +121,30 @@ class ManualWlanMaskTest(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("mask_freq", message)
         self.assertEqual(self.config.read_bytes(), GENERATED)
+
+    @unittest.skipUnless(shutil.which("jq"), "jq is not installed")
+    def test_mask_is_applied_after_damaged_edgeconf_is_recovered(self):
+        shared = self.config.parent / "shared_v"
+        (shared / "backup").mkdir(parents=True)
+        edgeconf = shared / "edgeconf_pim.json"
+        good = json.dumps({
+            "VHL_CAM": {"fixture": 1},
+            "NETWORK": {"WLAN0": {"chmask": True, "mask_freq": [5745]}},
+        })
+        (shared / "ord_vcm_conf.json").write_text('{"VCM": {"a": 1}, "ORD": {"a": 1}}')
+        guard = (ROOT / "dist/pim/opt/pim/bin/config_guard.sh").read_text()
+        guard = guard.replace("/root/shared_v", str(shared)).replace("logger -p", "true -p")
+        for name, damaged in (("torn", good[:40]), ("empty", ""), ("missing", None)):
+            with self.subTest(edgeconf=name):
+                self.config.write_bytes(GENERATED)
+                (shared / "backup/edgeconf_pim.json.bak").write_text(good)
+                edgeconf.unlink(missing_ok=True)
+                if damaged is not None:
+                    edgeconf.write_text(damaged)
+                subprocess.run(["bash", "-c", guard, "config_guard.sh"],
+                               check=True, capture_output=True, timeout=30)
+                self.assertEqual(self.run_helper(edgeconf), (0, ""))
+                self.assertEqual(self.config.read_bytes().count(b"scan_freq=5745\n"), 3)
 
     def test_unsafe_generated_config_is_rejected(self):
         self.config.chmod(0o644)
@@ -258,8 +286,14 @@ class ManualWlanPackageTest(unittest.TestCase):
             self.run_command(["dpkg-deb", "-x", str(deb), str(payload)], root)
             self.assertTrue((payload / HELPER).is_file())
             self.assertEqual(stat.S_IMODE((payload / HELPER).stat().st_mode), 0o755)
-            self.assertEqual((payload / DROP_IN).read_text(),
-                "[Service]\nExecStartPre=/usr/bin/python3 -B /" + HELPER + "\n")
+            drop_in = configparser.ConfigParser()
+            drop_in.optionxform = str
+            drop_in.read_string((payload / DROP_IN).read_text())
+            self.assertEqual({name: dict(drop_in[name]) for name in drop_in.sections()}, {
+                # The manual installer does not enable the recovery service, so ordering alone is not enough.
+                "Unit": {"Wants": "pim-config-guard.service", "After": "pim-config-guard.service"},
+                "Service": {"ExecStartPre": "/usr/bin/python3 -B /" + HELPER},
+            })
             manifest = payload / "opt/pim/etc/manual-upgrade.sha256"
             digested = {line.split()[1] for line in manifest.read_text().splitlines()}
             self.assertTrue({HELPER, DROP_IN}.issubset(digested))
