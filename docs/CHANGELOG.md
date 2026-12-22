@@ -17,8 +17,12 @@
   `tools/manual-upgrade/` 의 설치기를 입혀 `pim-mp-1.0.0.15-manual.deb` 를 만든다(Version 은 1.0.0.15, 같은 판의 일반
   deb 와 파일 이름으로 구분한다). 설치 전 버전이 `1.0.0.14`·`1.0.0.14+wdt4`·
   `1.0.0.15~rc1` 이고 `dpkg --force-confold -i` 일 때만 설치된다. 녹화 서비스와 쓰기 주체가 멈춘 것을 확인하고,
-  인증·네트워크·모델 설정 파일 4개를 conffile 로 두어 현장 값을 유지한다. `postinst` 는 교체한 실행 파일 5개의 sha256 만
-  확인하고 일반 설치기의 설정·비밀번호 초기화를 하지 않는다. 절차는 `tools/manual-upgrade/README.md` 에 있다.
+  인증·네트워크·모델 설정 파일 4개를 conffile 로 두어 현장 값을 유지한다. `postinst` 는 교체한 실행 파일 5개와
+  WLAN 채널 마스크 보정기·드롭인의 sha256 만 확인하고 일반 설치기의 설정·비밀번호 초기화를 하지 않는다. 절차는
+  `tools/manual-upgrade/README.md` 에 있다.
+- **수동 업그레이드의 WLAN 채널 마스크(PR #314)**: 수동 DEB 는 WPA 기동 직전에 `edgeconf` 의 `chmask`·`mask_freq` 를
+  Netplan 런타임 설정에 반영한다. 설정을 읽지 못하거나 마스크를 적용하지 못하면 WPA 기동을 중단한다. 운영 중에 마스크를
+  끄면 `update_network.py` 가 Netplan 을 다시 적용한다. 수동 DEB 로 설치하지 않은 장비의 동작은 그대로다.
 - **VSD**: 설치된 pim-mp 버전을 보고하고, 업데이트 자식 프로세스의 종료 결과를 상태로 남기며, 진행 중 중복 요청을 거부한다.
   재기동 때 명령 파이프를 준비한다.
 - **fwdriver**: `upgrade` 는 업데이트 파일이나 폴더 하나만 받고 링크와 `--boot` 를 거부하며, 설치기의 종료값을 돌려준다.

@@ -55,6 +55,14 @@ rc1의 실보드 정상 전환 한 번에서 SSH는 재부팅 요청 약 31초 �
 
 ## 부팅 때 WLAN이 없을 때
 
+수동 DEB는 `netplan-wpa-wlp1s0.service`가 시작할 때 `NETWORK.WLAN0`의
+`chmask`와 `mask_freq`를 Netplan의 런타임 WPA 설정에 반영한다.
+별도의 스캔 설정과 기존 인증 정보는 보존한다. 설정을 읽지 못하거나 마스크를
+적용하지 못하면 해당 유닛의 저널에 진단을 남기고 WPA 기동을 중단한다.
+반영하는 중에 Netplan이 설정을 다시 만들면 새 설정을 읽어 최대 5회 시도한다.
+손상된 `edgeconf`를 먼저 복구하도록 `pim-config-guard.service`가 끝난 뒤 반영한다.
+운영 중에 마스크를 끄면 `update_network.py`가 Netplan을 다시 적용하며, 이때 WLAN이 한 번 끊겼다가 붙는다.
+
 수동 업그레이드 뒤에는 부팅 때 60초 안에 WLAN 장치가 보이지 않으면 연속 3회까지 재부팅한다.
 횟수는 `/var/lib/pim-cis/wlan_reboots`에 남고, WLAN을 찾은 부팅에서 지운다.
 3회를 넘기거나 횟수를 저장하지 못하면 재부팅하지 않는다. 이때 `cism`, `wifim`, `disco_react`, `longrun` 같은
