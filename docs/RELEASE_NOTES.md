@@ -2,7 +2,7 @@
 
 ## Unreleased (2026-12-22)
 
-### 1.0.0.15 — Camera recovery and recording fixes, lower monitoring CPU and the manual-upgrade profile (issues #276, #278, #286, #297, #307, #309, #310, #311, #316)
+### 1.0.0.15 — Camera recovery and recording fixes, lower monitoring CPU (issues #276, #278, #286, #297, #307, #316, #330)
 
 - Package version is `1.0.0.15`. `dpkg --compare-versions 1.0.0.15 gt 1.0.0.14` and
   `dpkg --compare-versions 1.0.0.15 gt 1.0.0.15~rc1` are true.
@@ -46,55 +46,28 @@
   `-18m`, `-spdif-lb` and `-pre-iim42652` are no longer packaged, and copies already on the boot partition stay
   there. The regular installer copies the dtb only when the boot partition is mounted and otherwise logs an
   error; before, a failed mount left the old boot dtb in place without a message.
-- **Manual-upgrade profile (#309, PR #300, #301, #313).** A `PIM_PACKAGE_PROFILE=manual-upgrade` build puts the
-  installer in `tools/manual-upgrade/` on the `release/pim` copy and produces `pim-mp-1.0.0.15-manual.deb`
-  (Version 1.0.0.15; the file name tells it apart from the regular deb of the same version). It
-  installs only when the installed version is `1.0.0.14`, `1.0.0.14+wdt4` or `1.0.0.15~rc1` and with
-  `dpkg --force-confold -i`. Before it stops the recording it checks `pim-gate`, and ends with the cause when
-  that state cannot be read or is neither active nor inactive. It confirms that the recording services and
-  writers are stopped, and keeps the field values of four authentication, network and model configuration
-  files as conffiles. Its `postinst`
-  only checks the sha256 of the five replaced executables and of the WLAN channel mask helper and drop-in, and
-  does not reset settings or passwords like the regular installer. The procedure is in
-  `tools/manual-upgrade/README.md`.
-- **WLAN channel mask on manual upgrades (#310, PR #314).** Right before WPA starts, the manual package applies
-  `chmask` and `mask_freq` from `edgeconf` to the Netplan runtime configuration. WPA does not start when the
-  settings cannot be read or the mask cannot be applied. Turning the mask off at run time makes
-  `update_network.py` apply Netplan again. Devices not installed from the manual package behave as before.
-- **Model check on manual upgrades (#311).** The manual package overwrote `BG_Check_for_pim.sh` with its default
-  content, so the `led_ctrl.sh` call that the regular installer turns off on cis models came back on. The
-  `postinst` now comments out that call on cis models, as the regular installer does. The `preinst` refuses the
-  installation before it stops the recording when the model in `/etc/cts/model_info.json` is not one of the eight
-  known models or the file cannot be read. On 1.0.0.14, a refusal makes the old `postinst` rewrite that file with the
-  model stored in debconf, so check the model again before a retry. Checked only in the arm64 isolation test; the
-  LEDs of a cis device were not checked. The regular deb and the rc1 recovery debs are unchanged.
+- **Manual-upgrade profile removed (#330).** The `pim-mp-1.0.0.15-manual.deb` build added while preparing this version
+  (#309, #310, #311) is gone: `tools/manual-upgrade/`, the `PIM_PACKAGE_PROFILE` handling (the variable is now
+  ignored), and the branches in `cis.sh`, `fwdriver`, `update_network.py` and `vsd` (#328) that looked at the marker
+  this deb leaves (`/opt/pim/etc/manual-upgrade.sha256`) or at its channel mask line. The regular installer also does
+  not overwrite existing camera and network settings files (`edgeconf*.json`) with the defaults, so there was little
+  reason for a separate package. As before, the regular installer replaces the passwords and some system files such
+  as `/etc/resolv.conf`, and `init.py` adapts some values in the settings file to the device. Devices without the
+  marker behave as before. Installing the regular deb on a device with the manual deb removes the marker, the channel
+  mask helper and its drop-in (isolation test only). The manual debs named in the installation check below are
+  records from before the removal.
 - **VSD.** Reports the installed pim-mp version, keeps the exit result of the update child process as
   status, and refuses a duplicate request while one runs. It prepares the command pipe on restart.
 - **fwdriver.** `upgrade` accepts exactly one update file or directory, refuses links and `--boot`, and
   returns the installer's exit status.
-- **Manual-upgrade marker** (`/opt/pim/etc/manual-upgrade.sha256`). When it exists, `fwdriver` and
-  `cis.sh` do not call the automatic update, authentication or network initialisation at start, and a device
-  that sees no WLAN within 60 seconds at boot reboots at most 3 times in a row (count in
-  `/var/lib/pim-cis/wlan_reboots`, removed on a boot that finds WLAN). Start behaviour without the marker is
-  unchanged.
-- **Configuration changes on a manually upgraded device (#328).** With the marker present, `vsd` runs only
-  `update_network.py`, not `init.py`, after the app changes the network settings (`NETWORK` in `SET_CONFIG`) or
-  uploads a configuration file (`UPLOAD_CONFIG`). `init.py` can rewrite the preserved credentials or replace the
-  configuration file with a backup or the default. In return, the values in an uploaded file are not corrected
-  for the device. When the file comes from another device, set `device_id`, the wireless `identity` and
-  credentials, the camera channels above the device's maximum and `SENSORS` by hand (see
-  `tools/manual-upgrade/README.md`). An uploaded file is stored as `edgeconf_pim.json` whatever its name, because
-  another name would bring the old settings back at the next boot. Checked with a built `vsd` in an isolated
-  arm64 container, not on a device.
 - **gstApp (jhw7500/gstApp#177, gstApp issue #171).** gstApp is now the `98f246f` build (previously `d7529e6`).
   With `capture.direct_yuv` on, the capture expands the camera's narrow-range values to full range while it
   splits YUY2 into planes, so its JPEGs have the same luma range and saturation as the G2D path. `direct_yuv` is
   off by default, so capture, recording and streaming in the default configuration are unchanged.
-- **Regular installation.** The build without a profile still uses the regular installer. In
-  `DEBIAN/postinst` only the boot dtb step changed (#278).
+- **Installer.** In `DEBIAN/postinst` only the boot dtb step changed (#278).
 - **In-house 0.6.4 sync-back** (2026-12-23). The in-scope changes of GitLab PIM `78b11cc..07c4acf`:
   - When `vsd` applies the network settings again, it runs `init.py` before `update_network.py` (GitLab vsd
-    `4756c89`). A device with the manual-upgrade marker does not run it, see #328 above.
+    `4756c89`).
   - `upgrade_file/setup.sh` installs pimwebserver 1.1.4. That deb is not tracked in this repository and has to be
     added by hand before packaging here.
   - `dist/pim/opt/cis/bin/init.py` holds site-specific network settings and is now kept separately in each
@@ -108,8 +81,7 @@
   same board (3 and 4 channels 1920×1080 at 15 fps, 4 channels 1280×720 at 30 fps) passed without a retry. A deb
   built from this repository with these binaries has not been installed yet.
 - **Relation to rc1.** The board-verified `1.0.0.15~rc1` deb (sha256 `bdca5486…`) predates the #276 and
-  #297 fixes. The manual profile now builds 1.0.0.15, and rc1 devices can upgrade to it. The recovery DEB
-  generator (`build_rollback.py`) stays specific to that rc1 deb.
+  #297 fixes.
 - **Installation check** (the development board used for rc1, 2026-12-21):
   - `pim-mp-1.0.0.15-manual.deb` (sha256 `f9fe52d3676f…`), built with the manual profile from the same tree as
     commit `88118c0`, was installed over `1.0.0.15~rc1` with `dpkg --force-confold -i`. Exit status 0, no
@@ -135,8 +107,6 @@
     except #316 and the dtb step of the regular installer. Exit status 0, no `dpkg --audit` output, all 7 hashes
     in the marker file matched, and the edgeconf and netplan settings kept their hashes. After the reboot the
     running VSD executable matched the installed file, the watchdog was active and both channels recorded.
-  - On the same board, with the channel mask on (5240 MHz) WPA started after the settings check, connected on
-    5240 and scanned only 5240. Turning the mask off at run time and booting with it off both removed the limit.
   - A test build of the regular package (`1.0.0.15+278t1`, commit `40e0e59`) was installed on a 4-channel
     development board (2026-12-22). Exit status 0, and the default dtb on the boot partition kept its content.
     After the reboot, 600 s of 4-channel FHD 30 recording ran without a recovery action.
@@ -157,11 +127,10 @@
     added by #316 did not run.
   - The recovery ladder was run once on a test build with the #286 changes by hiding one channel's files: two
     gstApp restarts, module reload, hard reset and reboot, the same steps and counts as in 1.0.0.4.
-  - Not done on the board: manual installation from 1.0.0.14 or 1.0.0.14+wdt4 (arm64 isolation tests only),
-    installation of the final release zip, the record failures fixed by #276 and #297, a failed boot partition
-    mount (#278), the cable-disconnect recovery ladder with the #286 changes (repository tests only), the reboot
-    limit of manual-upgraded devices without WLAN at boot (repository tests only), and the wait added by #316
-    with 4 channels, with recordings longer than 1 minute or installed from a deb.
+  - Not done on the board: installation of the final release zip, the record failures fixed by #276 and #297, a
+    failed boot partition mount (#278), the cable-disconnect recovery ladder with the #286 changes (repository
+    tests only), and the wait added by #316 with 4 channels, with recordings longer than 1 minute or installed
+    from a deb.
 
 ## Unreleased (2026-12-14)
 

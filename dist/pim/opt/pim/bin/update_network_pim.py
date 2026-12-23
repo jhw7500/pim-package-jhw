@@ -181,14 +181,6 @@ def is_active_wpa_supplicant():
     return _shell(["systemctl", "is-active", "wpa_supplicant"])
     #return _shell(["systemctl", "is-active", "netplan-wpa-wlan0.service"])
 
-def has_manual_channel_mask():
-    # 수동 DEB의 apply_wlan_channel_mask.py가 런타임 WPA 설정에 남기는 표식이다.
-    try:
-        with open("/run/netplan/wpa-"+WLAN_DEV+".conf", "rb") as f:
-            return b"# PIM manual WLAN channel mask\n" in f.read()
-    except OSError:
-        return False
-
 #################################################
 
 def update_network(force=False):
@@ -443,8 +435,6 @@ def update_network(force=False):
             time.sleep(1)
             change_netplan_flag = True
     else :
-        if has_manual_channel_mask() :
-            change_netplan_flag = True
         if is_active_wpa_supplicant() == False :
             _shell(['/usr/bin/killall','wpa_supplicant'])
             time.sleep(1)
