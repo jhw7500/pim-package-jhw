@@ -21,7 +21,14 @@
 - **복구 요청 직전의 ISP 근거 로그(max9296#139)**: 드라이버의 `health_raw` 에 `video_lock` 이 있으면 켠 채널마다 `,video=<상태>` 를
   붙인다(`ch0=ok(119>134),video=UNLOCKED`). ISP 카운터는 가는데 녹화가 안 될 때 디시리얼라이저 앞쪽(`UNLOCKED`)인지 뒤쪽(`LOCKED`)인지
   가른다. 읽는 법은 `docs/file_check_reboot-behavior.md` 2.6 절에 있다. 기록만 늘고 복구 요청의 종류와 횟수, `health_raw` 를 읽는
-  횟수는 그대로다. 지금 패키지의 `max9296.ko` 는 `video_lock` 을 주지 않으므로, 드라이버를 올리기 전까지 줄은 전과 같다.
+  횟수는 그대로다.
+- **max9296 `a7a6fc4`**(직전 `8b36f5b`): 소스 변경은 jhw7500/max9296#140 과 #141(이슈 #139) 둘이다. #141 은 `health_raw` 의
+  채널마다 `video_lock` 을 더해, 위 로그에 `,video=<상태>` 가 실제로 붙는다. 활성 채널마다 레지스터 하나를 샘플당 한 번 더 읽고,
+  `schema` 는 1 그대로다. #140 은 `set_fmt` 가 `field` 를 항상 `V4L2_FIELD_NONE` 으로 정한다. 모듈 인자 이름은 직전과 같다.
+  - 보드 `.4`(1.0.0.15, ch1·ch3 FHD 15fps)에서 새 모듈과 새 `chk_cam_operate.sh` 를 임시로 얹어 확인했다. 서비스가 녹화하는 동안
+    로그 함수를 직접 불렀다. 평소에는 두 채널 모두 `video=LOCKED` 였다. 시리얼라이저의 영상 송출을 끈 채널만 `video=UNLOCKED`,
+    두 읽기 사이에 끄면 `video=LOCKED>UNLOCKED` 였고, 다시 켜면 `LOCKED` 로 돌아왔다. 시험 뒤 원래 파일로 되돌렸다.
+  - 실제 복구 요청이 났을 때의 줄은 아직 없다.
 - **시험**: `test/ord/disk_cleanup_test.sh` 가 실제 ORD 를 컨테이너에서 돌려 23가지 경우를 본다. 바꾸기 전 소스에서는 15가지가
   실패하고, 전후가 같아야 하는 8가지는 통과한다.
 

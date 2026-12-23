@@ -105,8 +105,8 @@ dual-wide에서 한쪽 link가 끊기면 origin link를 보존하되 pair downst
   않는다. 드라이버는 `hinf_progress` 의 기준을 모든 독자가 함께 쓰므로(max9296 `docs/health-raw-v1.md`), 이
   읽기가 있는 순간에는 `max9296_health_export.py` 의 한 표본이 그 기준을 넘겨받을 수 있다. 이 소비자는
   `hinf_progress` 를 쓰지 않고 자기가 읽은 두 값만 견준다. `health_raw` 의 `channels[].isp.hinf_count`,
-  `enabled`, `link.up`, `streaming`, `busy` 형식을 바꾸면 이 소비자도 함께 고친다. `channels[].video_lock.status` 가
-  있으면 그 문자열도 함께 적는다(max9296#139). 없거나 문자열이 아니면 적지 않는다.
+  `enabled`, `link.up`, `streaming`, `busy` 형식을 바꾸면 이 소비자도 함께 고친다. 켠 채널(`enabled` 가 true)에
+  `video_lock.status` 가 있으면 그 문자열도 함께 적는다(max9296#139). 없거나 문자열이 아니면 적지 않는다.
 - storage/recording code는 camera module/hard reset을 유발할 수 없다.
 - `AMBIGUOUS_*`, `PRODUCER_STALE`, `CONFIG_DIVERGED`만으로 destructive recovery를
   실행할 수 없다.
