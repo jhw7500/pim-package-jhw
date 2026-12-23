@@ -13,6 +13,9 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 SRC_DIR=${VSD_SRC_DIR:-$ROOT/vsd}
 PAYLOAD=$ROOT/dist/pim
+# Not executed: vsd only checks that this file exists. The manual-upgrade build
+# writes it, so it is compared with that build script instead of dist/pim.
+MARKER=/opt/pim/etc/manual-upgrade.sha256
 
 # Quoted literals that start with an absolute /opt/ path, optionally behind an
 # interpreter ("python3 /opt/..."). The first word after the interpreter is the
@@ -30,6 +33,8 @@ missing=0
 for p in "${paths[@]}"; do
     if [ -e "$PAYLOAD$p" ]; then
         echo "  ok      $p"
+    elif [ "$p" = "$MARKER" ] && grep -qF "> ${p#/}" "$ROOT/tools/manual-upgrade/build.sh"; then
+        echo "  ok      $p (written by tools/manual-upgrade/build.sh)"
     else
         echo "  MISSING $p (not in dist/pim)" >&2
         missing=1

@@ -31,6 +31,7 @@
 #define UNUSED(x)           (void)(x)
 #define EDGECONF_LOCK       "/tmp/edgeconf.lock"
 #define EDGECONF_PATH "/root/shared_v/edgeconf_pim.json"
+#define MANUAL_UPGRADE_MARKER "/opt/pim/etc/manual-upgrade.sha256"
 
 #define PASSWD_LOCK       "/tmp/.passwd.lock"
 #define PASSWD_PATH "/root/shared_v/.passwd"
@@ -761,6 +762,16 @@ static const struct {
     {"", NULL}
 };
 
+static void apply_network_config() {
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-result"
+    // init.py는 인증값과 설정 파일을 바꿀 수 있다. 수동 업그레이드 장비에서는 fwdriver, cis.sh와 같이 부르지 않는다.
+    if(access(MANUAL_UPGRADE_MARKER, F_OK) != 0)
+        system("python3 /opt/cis/bin/init.py");
+    system("python3 /opt/cis/bin/update_network.py");
+#pragma GCC diagnostic pop
+}
+
 Tcpsvr::Tcpsvr() {
     run_flag_ = false;
     sock_ = -1;
@@ -853,20 +864,12 @@ bool Tcpsvr::Begin(uint16_t port) {
 
                     if(update_network_flag_ == true) {
                         update_network_flag_ = false;
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wunused-result"         
-                        system("python3 /opt/cis/bin/init.py");
-                        system("python3 /opt/cis/bin/update_network.py");
-#pragma GCC diagnostic pop                         
+                        apply_network_config();
                     }
 
                     if(reload_configfile_flag_ == true) {
                         reload_configfile_flag_ = false;
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wunused-result"
-                        system("python3 /opt/cis/bin/init.py");
-                        system("python3 /opt/cis/bin/update_network.py");
-#pragma GCC diagnostic pop
+                        apply_network_config();
                     }
                 } else {
                     Json::Reader reader;
