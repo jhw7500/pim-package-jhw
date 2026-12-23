@@ -2,11 +2,10 @@
 
 start() {
     local board=""
-    if [[ ! -e /opt/pim/etc/manual-upgrade.sha256 ]]; then
-        python3 /opt/cis/bin/auto_fwupgrade.py > /dev/null 2> /dev/null
-        python3 /opt/cis/bin/init.py > /dev/null 2> /dev/null
-        python3 /opt/cis/bin/update_network.py > /dev/null 2> /dev/null
-    fi
+    python3 /opt/cis/bin/auto_fwupgrade.py > /dev/null 2> /dev/null
+    
+    python3 /opt/cis/bin/init.py > /dev/null 2> /dev/null
+    python3 /opt/cis/bin/update_network.py > /dev/null 2> /dev/null
 
     board=$(awk -F'"' '/daughterboard_type/ {print $4}' /etc/cts/model_info.json)
     if [ "${board}" != "none" ]; then

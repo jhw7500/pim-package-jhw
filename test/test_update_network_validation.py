@@ -17,7 +17,6 @@ MODULE_PATHS = (
     ROOT / "dist/pim/opt/cis/bin/update_network.py",
     ROOT / "dist/pim/opt/pim/bin/update_network_pim.py",
 )
-MASK_HELPER = ROOT / "tools/manual-upgrade/apply_wlan_channel_mask.py"
 
 
 def load_module(path: Path):
@@ -125,68 +124,6 @@ class UpdateNetworkValidationTest(unittest.TestCase):
 
                 self.assertFalse(result)
                 self.assertEqual([], shell_calls)
-
-    def test_disabling_mask_reapplies_netplan_only_when_runtime_config_is_masked(self):
-        edgeconf = {
-            "NETWORK": {
-                "used": "ETH0",
-                "ETH0": {"method": "dhcp"},
-                "ETH1": {"method": "dhcp"},
-                "WLAN0": {
-                    "method": "dhcp",
-                    "security": "OPEN",
-                    "ssid": "test-network",
-                    "chmask": False,
-                    "mask_freq": [5745],
-                },
-            }
-        }
-        generated = b'network={\n\tssid="test-network"\n\tkey_mgmt=NONE\n}\n'
-        masked, warning = load_module(MASK_HELPER).render_config(generated, b"5745")
-        self.assertIsNone(warning)
-        reapply = [["netplan", "generate"], ["netplan", "apply"]]
-
-        for path, module in self.modules:
-            for name, runtime, expected in (
-                ("masked", masked, reapply),
-                ("unmasked", generated, []),
-                ("missing", None, []),
-            ):
-                with self.subTest(path=path, runtime=name), tempfile.TemporaryDirectory() as directory:
-                    directory_path = Path(directory)
-                    config_path = directory_path / "edgeconf.json"
-                    config_path.write_text(json.dumps(edgeconf), encoding="utf-8")
-                    if runtime is not None:
-                        (directory_path / "wpa-wlp1s0.conf").write_bytes(runtime)
-                    shell_calls = []
-
-                    def redirected_open(file, *args, **kwargs):
-                        file_path = Path(file)
-                        if file_path.parent in (Path("/tmp"), Path("/run/netplan")):
-                            file_path = directory_path / file_path.name
-                        return builtins.open(file_path, *args, **kwargs)
-
-                    def record_shell_call(command):
-                        shell_calls.append(command)
-                        return True
-
-                    # Unchanged YAML and an active generic supplicant: nothing else asks for a reapply.
-                    with mock.patch.multiple(
-                        module,
-                        get_global_conf=lambda: str(config_path),
-                        _shell=record_shell_call,
-                        _shell_output=lambda command: "ok",
-                        cmp=lambda left, right: True,
-                    ), mock.patch.object(
-                        module, "open", side_effect=redirected_open, create=True
-                    ), mock.patch.object(
-                        module.os.path, "isfile", return_value=True
-                    ):
-                        module.update_network()
-
-                    self.assertEqual(
-                        expected, [call for call in shell_calls if call[0] == "netplan"]
-                    )
 
 
 if __name__ == "__main__":
