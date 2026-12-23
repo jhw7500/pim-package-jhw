@@ -80,9 +80,10 @@
 - **Configuration changes on a manually upgraded device (#328).** With the marker present, `vsd` runs only
   `update_network.py`, not `init.py`, after the app changes the network settings (`NETWORK` in `SET_CONFIG`) or
   uploads a configuration file (`UPLOAD_CONFIG`). `init.py` can rewrite the preserved credentials or replace the
-  configuration file with a backup or the default. In return, `device_id`, `fw_version` and `mainboard_version`
-  in an uploaded file are not corrected to the device's own values, so set `device_id` by hand when the file
-  comes from another device. Checked with a built `vsd` in an isolated arm64 container, not on a device.
+  configuration file with a backup or the default. In return, the values in an uploaded file are not corrected
+  for the device. When the file comes from another device, set `device_id`, the wireless `identity` and
+  credentials, the camera channels above the device's maximum and `SENSORS` by hand (see
+  `tools/manual-upgrade/README.md`). Checked with a built `vsd` in an isolated arm64 container, not on a device.
 - **gstApp (jhw7500/gstApp#177, gstApp issue #171).** gstApp is now the `98f246f` build (previously `d7529e6`).
   With `capture.direct_yuv` on, the capture expands the camera's narrow-range values to full range while it
   splits YUY2 into planes, so its JPEGs have the same luma range and saturation as the G2D path. `direct_yuv` is

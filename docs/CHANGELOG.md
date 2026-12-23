@@ -57,8 +57,9 @@
   `/var/lib/pim-cis/wlan_reboots`, WLAN 을 찾은 부팅에서 지운다). 표식이 없는 장비의 기동 동작은 그대로다.
 - **수동 업그레이드 장비의 설정 변경(#328)**: 표식이 있으면 앱이 네트워크 설정을 바꾸거나(`SET_CONFIG` 의 `NETWORK`) 설정
   파일을 올려도(`UPLOAD_CONFIG`) `vsd` 는 `init.py` 를 부르지 않고 `update_network.py` 만 부른다. `init.py` 가 보존한
-  인증값을 다시 쓰거나 설정 파일을 백업·기본 설정으로 바꿀 수 있기 때문이다. 대신 올린 파일의 `device_id`·`fw_version`·
-  `mainboard_version` 은 장비 값으로 고쳐지지 않는다. 다른 장비의 파일을 올릴 때는 `device_id` 를 직접 바꿔야 한다.
+  인증값을 다시 쓰거나 설정 파일을 백업·기본 설정으로 바꿀 수 있기 때문이다. 대신 올린 파일의 값이 그 장비에 맞게
+  고쳐지지 않는다. 다른 장비의 파일을 올릴 때는 `device_id`, 무선 `identity` 와 인증값, 장비의 최대 채널 수를 넘는
+  카메라 채널, `SENSORS` 를 직접 맞춰야 한다(`tools/manual-upgrade/README.md`).
   격리한 arm64 컨테이너에서 빌드한 `vsd` 로 확인했고, 장비에서는 확인하지 않았다.
 - **gstApp(jhw7500/gstApp#177, gstApp 이슈 #171)**: gstApp 을 `98f246f` 빌드로 바꿨다(직전 `d7529e6`). `capture.direct_yuv` 를
   켠 캡처는 YUY2 를 평면으로 나누면서 카메라의 제한 범위 값을 전체 범위로 넓혀, G2D 경로와 같은 밝기 범위·채도의 JPEG 를
