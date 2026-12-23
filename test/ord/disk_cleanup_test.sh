@@ -17,7 +17,8 @@ set -euo pipefail
 
 CASES="note_oldest former_vehicle vehicle_with_underscore former_muxer unsafe_name notes_not_counted
 same_hour_note full_note_oldest full_unsafe_name full_only_notes event_other_oldest event_unsafe_name
-event_same_minute_note event_odd_vehicle plain_count plain_odd_vehicle plain_no_vehicle plain_full_recycle plain_event plain_missing_folders"
+event_same_minute_note event_odd_vehicle event_large_other plain_count plain_odd_vehicle plain_no_vehicle
+plain_second_copy plain_full_second_copy plain_full_recycle plain_event plain_missing_folders"
 
 # ---------------------------------------------------------------- in the container
 SD=/mnt/sd_cam
@@ -85,8 +86,8 @@ run_case() {
         want "nothing removed" "$(top 'note*') $(top 'VD3001_*') $(recycled '*')" "12 9 0" ;;
     same_hour_note)         # a report that carries the hour in its name stays when that hour is recycled
         hour VD3001 10; hour VD3001 11; put report_20261201_10.txt $((T0 + 90000)); put my_20261201_100000.txt $((T0 + 90001)); put -n_20261201_10.txt $((T0 + 90002))
-        start VD3001 10 95 50; passes 2
-        want "reports kept" "$(top 'report_*') $(top 'my_*') $(top '-n_*') $(recycled '*.txt')" "1 1 1 0"
+        put old_20261201_100000-ch0.mp4.backup.1 $((T0 + 90003)); start VD3001 10 95 50; passes 2
+        want "reports kept" "$(top 'report_*') $(top 'my_*') $(top '-n_*') $(top '*.backup.1') $(recycled '*.txt')" "1 1 1 1 0"
         want "hour recycled" "$(recycled 'VD3001_20261201_10*') $(top 'VD3001_*')" "9 9" ;;
     full_note_oldest)       # over the use limit with an empty recycle: the oldest recording goes, not the note
         put site-notes.txt $T0 6000000; hour VD3001 10 4000000; hour VD3001 11 4000000; start VD3001 1000 50 90; passes 2
@@ -114,6 +115,9 @@ run_case() {
     event_odd_vehicle)
         hour "event/evt_호이 1's" 10 2000000; start "호이 1's" 1000 95 10; passes 2
         want "oldest event minute gone" "$(in_event 'evt_*_20261201_1000*') $(in_event 'evt_*_20261201_1002*')" "0 3" ;;
+    event_large_other)      # the event limit is for recordings; another program's data must not push them out
+        put event/journal.wt $T0 20000000; hour event/evt_VD3001 10 500000; start VD3001 1000 95 10; passes 2
+        want "nothing removed" "$(in_event journal.wt) $(in_event 'evt_*')" "1 9" ;;
     # The cases below hold before and after the change.
     plain_count)
         hour VD3001 10; hour VD3001 11; put "VD3001_20261201_100300-vib.bin" $((T0 + 36200)); start VD3001 10 95 50; passes 2
@@ -125,16 +129,25 @@ run_case() {
     plain_no_vehicle)
         hour "" 10; hour "" 11; start "" 10 95 50; passes 2
         want "oldest hour recycled" "$(recycled '_20261201_10*') $(top '_20261201_11*')" "9 9" ;;
+    plain_second_copy)      # chk_cam_operate.sh gives a recording whose name is taken a suffix: .ramdup.<seconds>
+        hour VD3001 10; for i in 0 1 2; do put "VD3001_20261201_100${i}00-ch0.mp4.ramdup.179603600$i" $((T0 + 36000 + i * 60)); done
+        hour VD3001 11; start VD3001 10 95 50; passes 2
+        want "recycled with its hour" "$(recycled '*.ramdup.*') $(recycled 'VD3001_20261201_10*') $(top 'VD3001_*')" "3 12 9" ;;
+    plain_full_second_copy)
+        for i in 0 1 2 3 4 5 6; do put "VD3001_20261201_100${i}00-ch0.mp4.ramdup.179603600$i" $((T0 + 36000 + i * 60)) 8000000; done
+        minute VD3001 11 00 $((T0 + 39600)); start VD3001 1000 50 90; passes 2
+        want "oldest copy gone, recordings kept" "$(top '*.ramdup.*') $(top 'VD3001_20261201_11*')" "6 3" ;;
     plain_full_recycle)
         mkdir -p "$SD/recycle/20261130_09" "$SD/recycle/20261130_10"
         put recycle/20261130_09/VD3001_20261130_090000-ch0.mp4 $T0 30000000; put recycle/20261130_10/VD3001_20261130_100000-ch0.mp4 $T0 10000000
         hour VD3001 11 4000000; start VD3001 1000 50 90; passes 2
         want "oldest recycle hour gone" "$(ls "$SD/recycle") $(top 'VD3001_*')" "20261130_10 9" ;;
     plain_event)
-        minute event/evt_VD3001 10 00 $((T0 + 36000)) 2000000; put event/evt_VD3001_20261201_100000_rmsMax_1.2-vib.bin $((T0 + 36005)); hour event/evt_VD3001 11 1500000; start VD3001 1000 95 10; passes 1
+        minute event/evt_VD3001 10 00 $((T0 + 36000)) 2000000; put event/evt_VD3001_20261201_100000_rmsMax_1.2-vib.bin $((T0 + 36005))
+        put event/evt_VD3001_20261201_100000-ch0.mp4.ramdup.1796036009 $((T0 + 36006)); hour event/evt_VD3001 11 1500000; start VD3001 1000 95 10; passes 1
         want "oldest event minute gone" "$(in_event 'evt_VD3001_20261201_10*') $(in_event 'evt_VD3001_20261201_11*')" "0 9" ;;
     plain_missing_folders)
-        hour VD3001 10; hour VD3001 11; start VD3001 10 95 50; passes 2
+        hour VD3001 10; hour VD3001 11; start VD3001 10 95 50; passes 1; rmdir "$SD/event"; passes 2      # gone at the start and again while it runs
         want "folders made, oldest hour recycled" "$(recycled 'VD3001_20261201_10*') $(find "$SD" -maxdepth 1 -name event -type d | wc -l)" "9 1" ;;
     *) fail "unknown case" ;;
     esac

@@ -117,16 +117,23 @@ struct ORecording {
 	std::string name;
 	size_t date;		/* where YYYYMMDD_HHMMSS starts in name */
 	struct timespec mtime;
+	off_t size;
 };
 
 /* Recording names are <prefix><vehicle>_<YYYYMMDD>_<HHMMSS>*, ending in .mp4, .ts, .srt or .bin.
+ * chk_cam_operate.sh adds .ramdup.<seconds> when that name is already taken on the SD card.
  * Returns where the date starts, or 0 for any other name. The vehicle name is free text and the
  * container format is a setting; neither is compared with the current settings, so recordings
  * made before a change still match. */
-static size_t ord_recording_date(const std::string &name, const std::string &prefix)
+static size_t ord_recording_date(std::string name, const std::string &prefix)
 {
 	static const char *const ext[] = { ".mp4", ".ts", ".srt", ".bin" };
+	static const char copy[] = ".ramdup.";
 	bool known = false;
+
+	const size_t digits = name.find_last_not_of("0123456789") + 1;
+	if (digits < name.size() && digits >= strlen(copy) && name.compare(digits - strlen(copy), strlen(copy), copy) == 0)
+		name.resize(digits - strlen(copy));
 
 	for (const char *e : ext) {
 		const size_t n = strlen(e);
@@ -173,7 +180,7 @@ static int ord_list_recordings(const std::string &path, const std::string &prefi
 			continue;
 		const size_t date = ord_recording_date(entry->d_name, prefix);
 		if (date > 0)
-			out.push_back({ entry->d_name, date, st.st_mtim });
+			out.push_back({ entry->d_name, date, st.st_mtim, st.st_size });
 		else
 			others++;
 	}
@@ -705,13 +712,12 @@ int CTCPServer::waitingDisk()
 					disk_use_mnt = (double)get_disk_use_size(PATH_MOUNT) / GB;
 				}
 			}
-			disk_use_evt = (double)get_dir_use_size(PATH_EVENT)/GB;
-
 			ret = ord_list_recordings(PATH_MOUNT, "", rec_mnt);
 			if (ret != other_cnt_mnt) {
 				other_cnt_mnt = ret;
 				__LOG(LOG_WARNING, "[DSK][%s:%d] %d files in %s are not recordings, left alone", _FILE_, __LINE__, ret, PATH_MOUNT);
 			}
+			mkdir(PATH_EVENT, 0755);
 			ret = ord_list_recordings(PATH_EVENT, EVENT_FILE_NAME_PREFIX "_", rec_evt);
 			if (ret != other_cnt_evt) {
 				other_cnt_evt = ret;
@@ -719,6 +725,10 @@ int CTCPServer::waitingDisk()
 			}
 			disk_file_cnt_mnt = rec_mnt.size();
 			disk_file_cnt_evt = rec_evt.size();
+			/* recordings only: data of another program in the folder must not push them out */
+			disk_use_evt = 0;
+			for (const ORecording &rec : rec_evt)
+				disk_use_evt += (double)rec.size / GB;
 
 			__LOG(LOG_INFO, "[DSK][%s:%d] %s : %0.1f/%0.1fGB, %d/%d", _FILE_, __LINE__, PATH_MOUNT, disk_use_mnt, disk_use_limit, disk_file_cnt_mnt, _TOrdConf.disk_limit_file);
 			__LOG(LOG_INFO, "[DSK][%s:%d] evt : %0.1f/%0.1fGB", _FILE_, __LINE__, disk_use_evt, disk_size_evt);
