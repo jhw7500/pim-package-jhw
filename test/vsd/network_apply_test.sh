@@ -13,6 +13,7 @@ docker run --rm -i --network none --platform linux/arm64 --cap-drop=ALL --cap-ad
     -v "$bin:/test/vsd:ro" -v "$root/vsd/libpiencrypt.so.0:/test/libpiencrypt.so.0:ro" \
     pim-builder-ubuntu20.04-arm64 /usr/bin/python3 -B -u - <<'PY'
 import json
+import shutil
 import socket
 import subprocess
 import time
@@ -29,11 +30,13 @@ config = {'NETWORK': {'WLAN0': {'ssid': 'field'}}, 'VHL_CAM': {'fps': 15}}
 
 class NetworkApplyTest(unittest.TestCase):
     def setUp(self):
+        for folder in (shared, live):
+            shutil.rmtree(folder, ignore_errors=True)
         for folder in (marker.parent, scripts, shared, live):
             folder.mkdir(parents=True, exist_ok=True)
         for name in ('init.py', 'update_network.py'):
             (scripts / name).write_text(f"open('{calls}', 'a').write('{name}\\n')\n")
-        for old in (calls, marker, *live.iterdir()):
+        for old in (calls, marker):
             if old.exists():
                 old.unlink()
         (live / 'edgeconf_pim.json').write_text(json.dumps(config))
@@ -46,7 +49,7 @@ class NetworkApplyTest(unittest.TestCase):
             self.proc.terminate()
         self.proc.wait(timeout=5)
 
-    def request(self, name, data):
+    def request(self, name, data, ret=0):
         """요청 하나를 보내고 접속을 끊는다. VSD는 접속이 끊긴 뒤에 스크립트를 부른다."""
         for _ in range(100):
             self.assertIsNone(self.proc.poll(), 'VSD exited before accepting requests')
@@ -60,7 +63,7 @@ class NetworkApplyTest(unittest.TestCase):
         with client:
             client.sendall(json.dumps({'REQ': name, 'DATA': data}).encode())
             reply = json.loads(client.recv(8192))
-        self.assertEqual((reply['REP'], reply['RET']), (name, 0))
+        self.assertEqual((reply['REP'], reply['RET']), (name, ret))
 
     def called(self):
         return calls.read_text().split() if calls.exists() else []
@@ -96,6 +99,15 @@ class NetworkApplyTest(unittest.TestCase):
         marker.touch()
         self.upload('edgeconf_pim.json')
         self.assertEqual(self.settled_calls(), ['update_network.py'])
+
+    def test_marker_upload_refuses_non_file(self):
+        marker.touch()
+        (shared / 'folder').mkdir()
+        for name in ('', 'folder'):
+            self.request('UPLOAD_CONFIG', {'FNAME': name}, ret=3)
+            self.assertTrue((shared / 'folder').is_dir())
+            self.assertEqual(json.loads((live / 'edgeconf_pim.json').read_text()), config)
+        self.upload('edgeconf_pim.json')
 
     def test_no_marker_network_change_runs_init_first(self):
         self.set_network()

@@ -701,7 +701,12 @@ static int cmd_upload_config(const Json::Value& data, std::string& ans) {
         return PIMERR_INVALID_PACKET;
     // 다른 이름으로 두면 다음 부팅 때 config_guard.sh가 예전 edgeconf_pim.json을 되살린다.
     // 수동 업그레이드 장비는 init.py가 백업을 갱신하지 않으므로 그 예전 설정이 쓰인다.
-    if(access(MANUAL_UPGRADE_MARKER, F_OK) == 0) new_fpath = EDGECONF_PATH;
+    if(access(MANUAL_UPGRADE_MARKER, F_OK) == 0) {
+        struct stat st;
+        // 폴더가 edgeconf_pim.json 자리로 옮겨지면 다시 올려도 바뀌지 않는다. 기존 파일을 지우기 전에 거절한다.
+        if(stat(fpath.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) return PIMERR_FILE_NOT_FOUND;
+        new_fpath = EDGECONF_PATH;
+    }
 
     if(access(fpath.c_str(),F_OK) != 0) return PIMERR_FILE_NOT_FOUND;   /* 파일이 존재하는지 확인 */
     if(chmod(fpath.c_str(), 0755) < 0) return PIMERR_FAIL;    /* 파일 권한 바꾸기 */
