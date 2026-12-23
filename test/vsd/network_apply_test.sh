@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 네트워크 변경과 설정 파일 올리기 뒤에 VSD가 부르는 스크립트를 격리된 ARM64 VSD로 확인한다.
-# 수동 업그레이드 표식이 있으면 init.py를 부르지 않아야 한다(이슈 #328).
+# 수동 업그레이드 표식이 있으면 init.py를 부르지 않고, 올린 설정 파일은 이름과 관계없이 edgeconf_pim.json으로 저장해야 한다(이슈 #328).
 # init.py와 update_network.py는 이름만 기록하는 대역이다. CI는 VSD를 빌드하지 않으므로 로컬에서만 돈다.
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -80,12 +80,12 @@ class NetworkApplyTest(unittest.TestCase):
         saved = json.loads((live / 'edgeconf_pim.json').read_text())
         self.assertEqual(saved['NETWORK']['WLAN0']['ssid'], 'changed')
 
-    def upload(self):
+    def upload(self, stored):
         body = json.dumps(dict(config, device_id='0123456789ab'))
         (shared / 'edgeconf_new.json').write_text(body)
         self.request('UPLOAD_CONFIG', {'FNAME': 'edgeconf_new.json'})
-        self.assertEqual([p.name for p in live.iterdir()], ['edgeconf_new.json'])
-        self.assertEqual((live / 'edgeconf_new.json').read_text(), body)
+        self.assertEqual([p.name for p in live.iterdir()], [stored])
+        self.assertEqual((live / stored).read_text(), body)
 
     def test_marker_network_change_skips_init(self):
         marker.touch()
@@ -94,7 +94,7 @@ class NetworkApplyTest(unittest.TestCase):
 
     def test_marker_upload_skips_init(self):
         marker.touch()
-        self.upload()
+        self.upload('edgeconf_pim.json')
         self.assertEqual(self.settled_calls(), ['update_network.py'])
 
     def test_no_marker_network_change_runs_init_first(self):
@@ -102,7 +102,7 @@ class NetworkApplyTest(unittest.TestCase):
         self.assertEqual(self.settled_calls(), ['init.py', 'update_network.py'])
 
     def test_no_marker_upload_runs_init_first(self):
-        self.upload()
+        self.upload('edgeconf_new.json')
         self.assertEqual(self.settled_calls(), ['init.py', 'update_network.py'])
 
     def test_other_setting_runs_nothing(self):
