@@ -108,6 +108,7 @@ class NetworkApplyTest(unittest.TestCase):
             self.assertTrue((shared / 'folder').is_dir())
             self.assertEqual(json.loads((live / 'edgeconf_pim.json').read_text()), config)
         self.upload('edgeconf_pim.json')
+        self.assertEqual(self.settled_calls(), ['update_network.py'])
 
     def test_no_marker_network_change_runs_init_first(self):
         self.set_network()
