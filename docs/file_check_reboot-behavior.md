@@ -150,7 +150,8 @@ isp evidence before file check failure request: ch0=ok(119>134) ch1=ok(120>135) 
 | `off` | 끈 채널 |
 | `link-down` | 그 채널의 링크가 내려가 있다 |
 | `isp-<상태>` | 카운터를 읽지 못했다(드라이버가 보고한 ISP 상태) |
-| `not-streaming` | 그 장치가 스트리밍 중이 아니다. 이때의 `STALL`은 정지의 근거가 아니다 |
+| `,video=<상태>` | 디시리얼라이저가 그 채널의 영상 신호를 받고 있는지(드라이버의 `video_lock`). 아래 설명을 본다 |
+| `not-streaming` | 그 장치가 스트리밍 중이 아니다. 이때의 `STALL`과 `video=`는 고장의 근거가 아니다 |
 | `unreadable`, `schema?`, `busy` | 그 장치의 값을 읽지 못했거나 형식이 다르거나, 드라이버가 다른 일을 하는 중이다 |
 | `unavailable` | 두 장치 모두 읽지 못했다(드라이버가 올라와 있지 않음 등) |
 
@@ -159,6 +160,26 @@ isp evidence before file check failure request: ch0=ok(119>134) ch1=ok(120>135) 
 줄로 가른다. 기록 전용이다. 요청의 종류와 횟수는 이 값에 따라 달라지지 않고, 읽지 못해도 사다리는 그대로
 간다. 쉬는 중인 사다리, disconnect 분기, 드라이버 모듈 미로딩 사다리(2.2)는 이 줄을 남기지 않는다. 한 번
 남길 때마다 요청이 약 1.5초 늦어진다(두 읽기 사이 1초와 값 정리).
+
+드라이버가 `health_raw`에 `video_lock`을 주면(max9296#139) 켠 채널마다 그 상태가 붙는다. 주지 않는
+드라이버에서는 붙지 않고 나머지는 같다.
+
+```
+isp evidence before file check failure request: ch0=ok(119>134),video=UNLOCKED ch1=ok(120>135),video=LOCKED | ch2=ok(121>136),video=LOCKED ch3=ok(122>137),video=LOCKED
+```
+
+상태는 `LOCKED`, `UNLOCKED`, `UNKNOWN`(읽기 실패), `BLOCKED`(링크가 내려가는 등으로 읽지 않음)다. 두 읽기의 값이
+다르면 `video=UNLOCKED>LOCKED`처럼 둘 다 적는다. 카운터와 함께 읽는다.
+
+| 카운터 | `video` | 먼저 볼 곳 |
+|---|---|---|
+| `ok` | `UNLOCKED` | 시리얼라이저의 영상 송출부터 디시리얼라이저의 수신까지 |
+| `ok` | `LOCKED` | 디시리얼라이저의 출력부터 SoC까지 |
+| `STALL` | 어느 쪽이든 | 센서와 ISP |
+
+`LOCKED`는 프레임이 오고 있다는 뜻이 아니다. 보드에서 스트림을 멈춘 뒤에도 `LOCKED`로 남았다. 같은 장치의 두 채널을 함께
+쓸 때는 한쪽만 `UNLOCKED`여도 두 채널의 영상이 모두 멈추므로 둘을 같이 본다. ISP와 시리얼라이저 사이가 끊긴
+경우의 값은 재지 않았다. 근거와 측정은 max9296 `docs/health-raw-v1.md`에 있다.
 
 ### 2.7 재부팅 전에 하드 리셋: 경로별 적용
 
