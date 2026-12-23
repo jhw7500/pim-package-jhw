@@ -22,13 +22,16 @@ if ! grep -q '^ladder_isp_evidence_log() {' "$WORK/ev.sh" || ! bash -n "$WORK/ev
 fi
 
 # hr <adapter> <streaming> <busy> <schema> <채널…> : health_raw 한 줄을 만든다(드라이버가 내는 키 구성).
-# 채널 = "<번호>:<enabled>:<link up>:<hinf_count|null>:<isp status>"
+# 채널 = "<번호>:<enabled>:<link up>:<hinf_count|null>:<isp status>[:<video_lock status>]"
+# 마지막 칸이 없으면 video_lock 키를 넣지 않는다(그 필드가 없는 드라이버).
 hr() {
-    local adapter=$1 streaming=$2 busy=$3 schema=$4 chs="" c n en up hinf st
+    local adapter=$1 streaming=$2 busy=$3 schema=$4 chs="" c n en up hinf st vl
     shift 4
     for c in "$@"; do
-        IFS=: read -r n en up hinf st <<<"$c"
-        chs+="${chs:+,}{\"channel\":$n,\"enabled\":$en,\"phy\":\"B\",\"link\":{\"status\":\"OK\",\"up\":$up},\"control_tunnel\":\"OK\",\"serializer\":{\"status\":\"OK\",\"errno\":0,\"device_id\":145},\"isp\":{\"status\":\"$st\",\"errno\":0,\"hinf_count\":$hinf,\"hinf_progress\":\"YES\"},\"sensor\":{\"status\":\"UNKNOWN\",\"probe\":\"DEEP_NOT_RUN\"}}"
+        IFS=: read -r n en up hinf st vl <<<"$c"
+        chs+="${chs:+,}{\"channel\":$n,\"enabled\":$en,\"phy\":\"B\",\"link\":{\"status\":\"OK\",\"up\":$up},\"control_tunnel\":\"OK\",\"serializer\":{\"status\":\"OK\",\"errno\":0,\"device_id\":145},\"isp\":{\"status\":\"$st\",\"errno\":0,\"hinf_count\":$hinf,\"hinf_progress\":\"YES\"},\"sensor\":{\"status\":\"UNKNOWN\",\"probe\":\"DEEP_NOT_RUN\"}"
+        [ -z "$vl" ] || chs+=",\"video_lock\":{\"status\":\"$vl\",\"errno\":0,\"pipe\":\"Y\"}"
+        chs+="}"
     done
     printf '{"schema":%s,"adapter":%s,"sequence":7,"observed_monotonic_ms":9660461,"busy":%s,"mode":"dual-wide","streaming":%s,"configured_local_mask":3,"configured_global_mask":3,"deserializer":{"status":"OK","errno":0,"device_id":150,"ctrl3_errno":0,"ctrl3":250,"rx3_errno":0,"rx3":102,"link_a_up":true,"link_b_up":true},"pair":{"status":"ALIGNED","sample_gap_ms":1000},"channels":[%s]}\n' \
         "$schema" "$adapter" "$busy" "$streaming" "$chs"
@@ -93,6 +96,38 @@ hr 1 true false 1 > "$WORK/s1/i2c1"; hr 1 true false 1 > "$WORK/s2/i2c1"
 run 'file check failure' > /dev/null
 t_eq "채널 목록이 비어 있음" "$(evidence)" "ch0=ok(119>134) ch1=off | no-channels"
 
+echo "=== 영상 수신 잠금(video_lock, max9296#139) ==="
+# 위의 입력에는 video_lock 이 없다. 그 필드가 없는 드라이버에서는 줄이 예전과 같아야 한다.
+reset_samples
+hr 2 true false 1 0:true:true:119:OK:UNLOCKED 1:true:true:120:OK:LOCKED > "$WORK/s1/i2c2"
+hr 1 true false 1 2:true:true:121:OK:LOCKED 3:true:true:122:OK:LOCKED > "$WORK/s1/i2c1"
+hr 2 true false 1 0:true:true:134:OK:UNLOCKED 1:true:true:135:OK:LOCKED > "$WORK/s2/i2c2"
+hr 1 true false 1 2:true:true:121:OK:LOCKED 3:true:true:137:OK:LOCKED > "$WORK/s2/i2c1"
+t_eq "rc 와 읽기 사이의 쉼은 그대로 (rc, sleep 횟수)" "$(run 'file check failure')" "0 1"
+t_eq "ch0 은 카운터가 가는데 잠금이 풀림, ch2 는 카운터가 멈춤" "$(evidence)" "ch0=ok(119>134),video=UNLOCKED ch1=ok(120>135),video=LOCKED | ch2=STALL(121>121),video=LOCKED ch3=ok(122>137),video=LOCKED"
+
+hr 2 true false 1 0:true:true:134:OK:LOCKED 1:true:true:135:OK:UNKNOWN > "$WORK/s2/i2c2"
+run 'file check failure' > /dev/null
+t_eq "두 읽기의 값이 다르면 둘 다 적는다" "$(evidence)" "ch0=ok(119>134),video=UNLOCKED>LOCKED ch1=ok(120>135),video=LOCKED>UNKNOWN | ch2=STALL(121>121),video=LOCKED ch3=ok(122>137),video=LOCKED"
+
+reset_samples
+for s in s1 s2; do
+    hr 2 true false 1 0:false:true:null:DISABLED:N/A 1:true:false:120:OK:BLOCKED > "$WORK/$s/i2c2"
+    hr 1 true false 1 2:true:true:null:FAILED:LOCKED 3:true:true:122:OK:UNKNOWN > "$WORK/$s/i2c1"
+done
+run 'file check failure' > /dev/null
+t_eq "끈 채널에는 붙이지 않고, 링크가 내려갔거나 카운터를 못 읽은 채널에는 붙인다" "$(evidence)" "ch0=off ch1=link-down,video=BLOCKED | ch2=isp-FAILED,video=LOCKED ch3=STALL(122>122),video=UNKNOWN"
+
+# 값의 형식이 달라도 카운터 근거는 잃지 않는다.
+for bad in '"LOCKED"' 'null' '[]' '{}' '{"status":1}' '{"status":""}' '{"status":["LOCKED"]}'; do
+    reset_samples
+    for s in s1 s2; do
+        hr 2 true false 1 0:true:true:119:OK:LOCKED | jq -c --argjson v "$bad" '.channels[0].video_lock = $v' > "$WORK/$s/i2c2"
+    done
+    run 'file check failure' > /dev/null
+    t_eq "video_lock 이 $(jq -c '.channels[0].video_lock' "$WORK/s2/i2c2") 이면 붙이지 않는다" "$(evidence)" "ch0=STALL(119>119) | unreadable"
+done
+
 echo "=== 읽지 못하는 경우(사다리는 그대로 간다) ==="
 reset_samples
 hr 2 true false 1 0:true:true:119:OK 1:true:true:120:OK > "$WORK/s1/i2c2"
@@ -128,6 +163,15 @@ cat > "$WORK/s2/i2c1" <<'EOF'
 EOF
 run 'file check failure' > /dev/null
 t_eq "보드의 실제 표본" "$(evidence)" "unreadable | ch2=ok(119>135) ch3=ok(119>135)"
+
+# .4 보드에서 2026-12-23 에 video_lock 이 있는 모듈로 읽은 2-0048 의 한 줄(원문 그대로). 둘째 읽기는 카운터만 바꿨다.
+reset_samples
+cat > "$WORK/s1/i2c2" <<'EOF'
+{"schema":1,"adapter":2,"sequence":3,"observed_monotonic_ms":26013890,"busy":false,"mode":"dual-wide","streaming":true,"configured_local_mask":3,"configured_global_mask":3,"deserializer":{"status":"OK","errno":0,"device_id":150,"ctrl3_errno":0,"ctrl3":250,"rx3_errno":0,"rx3":102,"link_a_up":true,"link_b_up":true},"pair":{"status":"ALIGNED","sample_gap_ms":761},"channels":[{"channel":0,"enabled":true,"phy":"B","link":{"status":"OK","up":true},"control_tunnel":"OK","serializer":{"status":"OK","errno":0,"device_id":145},"isp":{"status":"OK","errno":0,"hinf_count":30,"hinf_progress":"YES"},"sensor":{"status":"UNKNOWN","probe":"DEEP_NOT_RUN"},"video_lock":{"status":"LOCKED","errno":0,"pipe":"Y"}},{"channel":1,"enabled":true,"phy":"A","link":{"status":"OK","up":true},"control_tunnel":"OK","serializer":{"status":"OK","errno":0,"device_id":145},"isp":{"status":"OK","errno":0,"hinf_count":30,"hinf_progress":"YES"},"sensor":{"status":"UNKNOWN","probe":"DEEP_NOT_RUN"},"video_lock":{"status":"LOCKED","errno":0,"pipe":"X"}}],"isp_boot":{"status":"OK","epoch_current":true,"stage":"post_config","channels":[{"channel":0,"checked":true,"errno":0,"value":1280},{"channel":1,"checked":true,"errno":0,"value":1280}]}}
+EOF
+sed 's/"hinf_count":30/"hinf_count":45/g' "$WORK/s1/i2c2" > "$WORK/s2/i2c2"
+run 'file check failure' > /dev/null
+t_eq "video_lock 이 있는 보드 표본" "$(evidence)" "ch0=ok(30>45),video=LOCKED ch1=ok(30>45),video=LOCKED | unreadable"
 
 echo "=== 부르는 자리 ==="
 # 세 사다리가 요청을 고르기 직전에 한 번씩 부른다. 쉬는 중인 분기와 끊김 분기에서는 부르지 않는다

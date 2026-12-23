@@ -265,11 +265,14 @@ file_check_partial_floor() {
 # 않고 레지스터를 쓰지 않는다(max9296 docs/health-raw-v1.md). 기록 전용이다 - 판정과 요청은 바꾸지 않고, 읽지
 # 못해도 사다리는 그대로 간다. 채널 표기: ok(전>후) 진행, STALL(전>후) 정지, off 끈 채널, link-down, isp-<상태>
 # (카운터를 못 읽음). 장치 단위: unreadable, schema?, busy(드라이버가 다른 일을 하는 중). $1=요청 사유
+# 드라이버가 video_lock 을 주면 켠 채널에 ,video=<상태> 를 붙인다(max9296#139). 두 읽기의 값이 다르면 전>후 로 적는다.
 SYSFS_HEALTH_I2C2="/sys/bus/i2c/devices/2-0048/health_raw"
 SYSFS_HEALTH_I2C1="/sys/bus/i2c/devices/1-0048/health_raw"
 ISP_EVIDENCE_GAP_SEC=1
 ISP_EVIDENCE_FILTER='
 def parse($s): try ($s | fromjson) catch null;
+def lock($c): $c.video_lock.status? // "" | if type == "string" then . else "" end;
+def video($p; $q): if $q == "" then "" elif $p == "" or $p == $q then ",video=\($q)" else ",video=\($p)>\($q)" end;
 def dev($p; $q):
   if ($p | type) != "object" or ($q | type) != "object" then "unreadable"
   elif $p.schema != 1 or $q.schema != 1 then "schema?"
@@ -283,6 +286,7 @@ def dev($p; $q):
            elif ($c.isp.hinf_count | type) != "number" or ($o.isp.hinf_count | type) != "number" then "isp-\($c.isp.status // "unknown")"
            elif $c.isp.hinf_count == $o.isp.hinf_count then "STALL(\($o.isp.hinf_count)>\($c.isp.hinf_count))"
            else "ok(\($o.isp.hinf_count)>\($c.isp.hinf_count))" end)
+         + (if $c.enabled == true then video(lock($o); lock($c)) else "" end)
      ] | join(" ")) as $chs
     | (if $chs == "" then "no-channels" else $chs end) + (if $q.streaming != true then " not-streaming" else "" end)
   end;

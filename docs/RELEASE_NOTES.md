@@ -18,6 +18,12 @@ Added after 1.0.0.15. The package version is not raised yet (`DEBIAN/control` sa
   - Large files that are not recordings leave less room for recordings. When they alone exceed the usage limit (`disk_limit_per`), no
     recording outside the `event` folder is kept.
   - The ORD program now uses `libstdc++`, which it did not before. The packaged `gstApp` already uses it.
+- **ISP evidence line before a recovery request (max9296#139).** When the driver's `health_raw` has `video_lock`, each enabled
+  channel also gets `,video=<state>` (`ch0=ok(119>134),video=UNLOCKED`). When the ISP counter advances but nothing is recorded, it
+  tells the part before the deserializer (`UNLOCKED`) from the part after it (`LOCKED`). Section 2.6 of
+  `docs/file_check_reboot-behavior.md` explains how to read it. Only the log changes: the kind and number of requests and the number
+  of `health_raw` reads are the same. The packaged `max9296.ko` does not report `video_lock` yet, so the line stays as it was until
+  the driver is updated.
 - **Test.** `test/ord/disk_cleanup_test.sh` runs the real ORD in a container and checks 23 cases. With the source before this change,
   15 fail, and the 8 that must not change pass.
 
