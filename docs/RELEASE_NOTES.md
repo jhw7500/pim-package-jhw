@@ -1,9 +1,23 @@
 # PIM Package Release Notes
 
-## Next version (not numbered yet)
+## Unreleased (2026-12-23)
 
-Added after 1.0.0.15. The package version is not raised yet (`DEBIAN/control` says 1.0.0.15).
+### 1.0.0.16 — Recordings no longer overwritten at their start, SD card cleanup of recordings only, video state in the recovery log (issue #322, gstApp#94, max9296#139)
 
+- Package version is `1.0.0.16`. `dpkg --compare-versions 1.0.0.16 gt 1.0.0.15` is true.
+- The change history in `DEBIAN/control` has a `1.0.0.16` line.
+- **gstApp (jhw7500/gstApp#182 and #183, gstApp issue #94).** gstApp is now the `a62fbf7` build (previously `98f246f`). A recording
+  is named after its minute, so when a channel opens the name of the same minute twice, the second file overwrites the first part.
+  Three cases of this are fixed. The counts come from the logs of two development boards.
+  - When the split check ran while the channels were moving on to their next files, it took them to be 60 s apart and split again.
+    This happened once in about 220,000 minutes and lost 2.3 s.
+  - Right after the app started, the start alignment split again although the file of this minute was already open. This happened in
+    44 of 9,554 starts and mostly lost about 1.2 s. Such a start is no longer split, so its file boundaries stay up to 5 s away from
+    the start of the minute.
+  - When the first file after the app started got the name of the next minute, the next minute overwrote everything recorded until
+    then (up to about 30 s). There were two such starts, and in both the app ended before the next minute, so nothing was lost.
+  - Known limit: when the first files of the channels open on both sides of second 59 of a minute right after a start, a few seconds
+    per channel can still be lost.
 - **ORD disk cleanup (#322).** When ORD cleans the top of the SD card (`/mnt/sd_cam`) and the `event` folder, it now counts, moves
   and deletes only files with a recording name: `<vehicle>_<YYYYMMDD>_<HHMMSS>` at the start and `.mp4`, `.ts`, `.srt` or `.bin` at
   the end, with `evt_` in front in the `event` folder. A recording that `chk_cam_operate.sh` stored with `.ramdup.<digits>` added,
@@ -31,7 +45,21 @@ Added after 1.0.0.15. The package version is not raised yet (`DEBIAN/control` sa
     temporarily, by calling the log function while the service was recording. Both channels normally showed `video=LOCKED`. Only the
     channel whose serializer video output was switched off showed `video=UNLOCKED`, or `video=LOCKED>UNLOCKED` when it was switched
     off between the two reads, and it went back to `LOCKED` when switched on again. The original files were put back afterwards.
-  - There is no line from a real recovery request yet.
+  - A real recovery request wrote its line at the first start of the installation check below: `ch0=STALL(0>0),video=UNLOCKED
+    ch1=STALL(0>0),video=UNLOCKED not-streaming | ch2=ok(161>192),video=LOCKED ch3=ok(161>192),video=LOCKED`.
+- **Installation check** (development board with four channels at FHD 30 fps, 2026-12-23). A deb built from this content before the
+  commit (sha256 `44a5922f…`) was installed over 1.0.0.15 and the board was rebooted. Five files differ from the 1.0.0.15 deb:
+  `control`, `chk_cam_operate.sh`, `max9296.ko`, `gstApp` and `ord`.
+  - The installation ended with exit code 0 and `dpkg --audit` printed nothing. The camera and network settings did not change.
+  - At the first start after the reboot, `prepare` failed on CSI0 (`AP1302 boot check failed`, `stage pre_download`, `errno -5`). The
+    app started with ch0 and ch1 off, and all four channels recorded after one `module_reload`. The channel, stage and error number are
+    those of a failure this board already had with the 1.0.0.15 driver (jhw7500/max9296#118, cause still unknown). The changed driver
+    lines do not include this check.
+  - In the 11 minutes after that, the four files of each minute had the same length and frame count. Without the minute of the start
+    (55.3 s) and the next one (59.7 s), all 36 files of 9 minutes have 1,800 frames. None of the three cases fixed in gstApp came up.
+  - When the SD card reached its usage limit (90%), ORD deleted one hour folder, the oldest one in `recycle`.
+  - CPU (4 cores = 100%, 45 s twice): gstApp 6.62 and 6.57%, board 14.63 and 14.11%. On the same day and board, 1.0.0.15 used 6.7% for
+    gstApp and 12.6 to 14.1% for the board. The clock was not fixed, so this does not show whether the change raised the board CPU.
 - **Test.** `test/ord/disk_cleanup_test.sh` runs the real ORD in a container and checks 23 cases. With the source before this change,
   15 fail, and the 8 that must not change pass.
 

@@ -1,5 +1,5 @@
 Package: pim-mp
-Version: 1.0.0.15
+Version: 1.0.0.16
 Replaces: cis
 Breaks: cis
 Section: test
@@ -96,3 +96,4 @@ Description: PIM application
 1.0.0.13 : 4-channel FHD 50 configuration stage 2: gstApp 6eeae87 copies the paired camera frames on the G2D without colour conversion before the encoder (edgeconf VHL_CAM.g2d_copy, default true; false keeps the RGBx path)
 1.0.0.14 : max9296 8b36f5b writes the exposure seed above 30 fps also with auto exposure and caps it at 80% of the frame period, 1280x720 mode maximum raised from 60 to 100 fps; gstApp d7529e6 sends the configured exp_time above 30 fps with auto exposure
 1.0.0.15 : camera recovery steps such as the reboot after a failed hard reset are no longer refused when an earlier request of that step left a torn finish record or a FAILED record without a result; recordings stay playable when gstApp is restarted in the middle of a minute; lower CPU use of the monitoring scripts and the vcm subtitle thread; only the default and the built-in-ISI boot dtb are packaged, and the installer copies them only when the boot partition is mounted; gstApp 98f246f stores direct_yuv captures (off by default) in the full value range; VSD reports the installed version and the update result
+1.0.0.16 : gstApp a62fbf7 no longer opens the file of a minute twice, which overwrote the start of that recording in rare cases (seconds, up to about 30 s right after a start); the ORD cleanup of the SD card counts and deletes only files with a recording name; max9296 a7a6fc4 reports a video lock state per channel, and the log line before a camera recovery request shows it
