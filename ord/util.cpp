@@ -141,45 +141,6 @@ uint64_t get_dir_use_size(const char *path)
 	return atol(str);
 }
 
-uint16_t get_file_cnt(const char *path, uint8_t depth)
-{
-	int ret ;
-	char str[128];
-	FILE *fp;
-
-    if(is_dir_exist(path) < 0) {
-        mkdir(path, 0755);
-        __LOG(LOG_NOTICE, "[DSK][%s:%d] mkdir %s", _FILE_, __LINE__, path);
-        //return 0;
-    }
-
-	//ret = sprintf(str, "ls -lt %s | grep ^- | wc -l", path);
-	if(depth)
-		ret = sprintf(str, "find %s -maxdepth %d -type f | wc -l", path, depth);
-	else
-		ret = sprintf(str, "find %s -type f | wc -l", path);
-
-	if(ret < 0) {
-		__LOG(LOG_CRIT, "[DSK][%s:%d] ret:%d", _FILE_, __LINE__, ret);
-	}
-	__LOG(LOG_DEBUG, "[DSK][%s:%d] %s", _FILE_, __LINE__, str);
-	fp = popen(str, "r");
-	if (NULL == fp) {
-		ret = -1;
-		perror("popen() fail");
-		__LOG(LOG_CRIT, "[DSK][%s:%d] ret:%d", _FILE_, __LINE__, ret);
-		return 0;
-	}
-	while (fgets(str, 64, fp));
-
-	ret = pclose(fp);
-	if(ret < 0) {
-		__LOG(LOG_CRIT, "[DSK][%s:%d] ret:%d", _FILE_, __LINE__, ret);
-	}
-
-	return atoi(str);
-}
-
 SysTime get_sys_time()
 {
 	time_t timer;

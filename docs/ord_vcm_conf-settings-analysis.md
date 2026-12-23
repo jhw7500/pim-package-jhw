@@ -32,7 +32,7 @@ GitHub `master`의 코드가 동작 정본이다. 이 문서의 “패키지 값
 | `target_copy` | `true` | 이벤트 타깃 복사 활성화 |
 | `rtc_reset` | `true` | 이벤트 경로의 RTC/카메라 리셋 정책 |
 | `disk_limit_per` | `90` | 패키지·보강 스크립트가 강제하는 디스크 사용률 임계값(%) |
-| `disk_limit_file` | `1000` | 디스크 파일 수 임계값 |
+| `disk_limit_file` | `1000` | SD 카드 맨 위(`/mnt/sd_cam`)에 두는 녹화 파일 수 임계값. 녹화가 아닌 파일은 세지 않는다 |
 | `disk_manage_period` | `40` | 디스크 관리 주기(초) |
 | `ovl_buffering` | `0` | 오버레이 큐 버퍼 설정 |
 | `vib_enable` | `false` | 진동 데이터 처리 활성화 |

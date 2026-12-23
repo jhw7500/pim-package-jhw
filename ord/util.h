@@ -123,7 +123,6 @@ void makeDir(const char* path);
 uint64_t get_disk_size(const char *path);
 uint64_t get_disk_use_size(const char *path);
 uint64_t get_dir_use_size(const char *path);
-uint16_t get_file_cnt(const char *path, uint8_t depth);
 char* search_json_file(char* path, char* prefix, char* suffix);
 void Eliminate(char *str, char ch);
 int json_object_get_value(json_object *hobj, const char *name, void* data);

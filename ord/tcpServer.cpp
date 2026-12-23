@@ -29,6 +29,12 @@ static bool ord_machine_id_matches(const TVhlConf *conf, const uint8_t in_machin
 #include <sys/statvfs.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <ctype.h>
+#include <dirent.h>
+#include <sys/stat.h>
+#include <algorithm>
+#include <string>
+#include <vector>
 //#include <linux/kernel.h>
 
 static void ord_chomp(char *s)
@@ -104,6 +110,94 @@ static bool ord_validate_cmd_token_lines(const char *cmd)
 	if (pclose(fp) < 0)
 		return false;
 	return true;
+}
+
+/* A file the disk cleanup may count, move or delete (#322). It leaves every other file alone. */
+struct ORecording {
+	std::string name;
+	size_t date;		/* where YYYYMMDD_HHMMSS starts in name */
+	struct timespec mtime;
+};
+
+/* Recording names are <prefix><vehicle>_<YYYYMMDD>_<HHMMSS>*, ending in .mp4, .ts, .srt or .bin.
+ * Returns where the date starts, or 0 for any other name. The vehicle name is free text and the
+ * container format is a setting; neither is compared with the current settings, so recordings
+ * made before a change still match. */
+static size_t ord_recording_date(const std::string &name, const std::string &prefix)
+{
+	static const char *const ext[] = { ".mp4", ".ts", ".srt", ".bin" };
+	bool known = false;
+
+	for (const char *e : ext) {
+		const size_t n = strlen(e);
+		if (name.size() > n && name.compare(name.size() - n, n, e) == 0)
+			known = true;
+	}
+	if (!known || name[0] == '.' || name.compare(0, prefix.size(), prefix) != 0)
+		return 0;
+
+	/* from the end, because the vehicle name may hold '_' and digits */
+	for (size_t i = name.size(); i-- > prefix.size();) {
+		if (name[i] != '_')
+			continue;
+
+		const char *p = name.c_str() + i + 1;
+		int n = 0;
+		while (n < 15 && (n == 8 ? p[n] == '_' : isdigit((unsigned char)p[n]) != 0))
+			n++;
+		if (n < 15)
+			continue;
+
+		SysTime t = {};
+		sscanf(p, "%4hu%2hu%2hu_%2hu%2hu%2hu", &t.wYear, &t.wMonth, &t.wDay, &t.wHour, &t.wMinute, &t.wSecond);
+		if (ord_is_valid_rtc_time(&t))
+			return i + 1;
+	}
+	return 0;
+}
+
+/* Lists the recordings directly in path, oldest first. Returns how many other files are there. */
+static int ord_list_recordings(const std::string &path, const std::string &prefix, std::vector<ORecording> &out)
+{
+	int others = 0;
+	DIR *dir = opendir(path.c_str());
+
+	out.clear();
+	if (!dir) {
+		__LOG(LOG_ERR, "[DSK][%s:%d] cannot open %s. errno=%d(%s)", _FILE_, __LINE__, path.c_str(), errno, strerror(errno));
+		return 0;
+	}
+	while (const struct dirent *entry = readdir(dir)) {
+		struct stat st;
+		if (fstatat(dirfd(dir), entry->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0 || !S_ISREG(st.st_mode))
+			continue;
+		const size_t date = ord_recording_date(entry->d_name, prefix);
+		if (date > 0)
+			out.push_back({ entry->d_name, date, st.st_mtim });
+		else
+			others++;
+	}
+	closedir(dir);
+
+	std::sort(out.begin(), out.end(), [](const ORecording &a, const ORecording &b) {
+		if (a.mtime.tv_sec != b.mtime.tv_sec)
+			return a.mtime.tv_sec < b.mtime.tv_sec;
+		if (a.mtime.tv_nsec != b.mtime.tv_nsec)
+			return a.mtime.tv_nsec < b.mtime.tv_nsec;
+		return a.name < b.name;
+	});
+	return others;
+}
+
+/* Moves one recording from path to the folder to, or deletes it when to is empty. */
+static bool ord_remove_recording(const std::string &path, const std::string &name, const std::string &to)
+{
+	const std::string from = path + "/" + name;
+	const int ret = to.empty() ? unlink(from.c_str()) : rename(from.c_str(), (to + "/" + name).c_str());
+
+	if (ret != 0)
+		__LOG(LOG_ERR, "[DSK][%s:%d] cannot %s %s. errno=%d(%s)", _FILE_, __LINE__, to.empty() ? "delete" : "move", from.c_str(), errno, strerror(errno));
+	return ret == 0;
 }
 
 static int ord_write_file_atomic(const char *path, const char *data)
@@ -523,12 +617,15 @@ int CTCPServer::waitingDisk()
 	FILE *fp;
 	char str[STR_LEN];
 	char tmp[128];
-	uint16_t disk_file_cnt_mnt;
-	uint16_t disk_file_cnt_evt;
+	std::vector<ORecording> rec_mnt;
+	std::vector<ORecording> rec_evt;
+	int other_cnt_mnt = 0;
+	int other_cnt_evt = 0;
+	uint disk_file_cnt_mnt;
+	uint disk_file_cnt_evt;
 	double disk_use_mnt;
 	double disk_use_evt;
 	SysTime sysTime;
-	char mv_time[64];
 	char mv_path[128];
 	bool disk_op_f;
 	uint16_t tail_recycle = 1;
@@ -599,8 +696,6 @@ int CTCPServer::waitingDisk()
 			disk_op_f = FALSE;
 			memset(tmp, 0, sizeof(tmp));
 			memset(str, 0, sizeof(str));
-			disk_file_cnt_mnt = get_file_cnt(PATH_MOUNT, 1);
-			disk_file_cnt_evt = get_file_cnt(PATH_EVENT, 1);
 			{
 				uint64_t used_bytes = 0;
 				uint64_t avail_bytes = 0;
@@ -612,6 +707,19 @@ int CTCPServer::waitingDisk()
 			}
 			disk_use_evt = (double)get_dir_use_size(PATH_EVENT)/GB;
 
+			ret = ord_list_recordings(PATH_MOUNT, "", rec_mnt);
+			if (ret != other_cnt_mnt) {
+				other_cnt_mnt = ret;
+				__LOG(LOG_WARNING, "[DSK][%s:%d] %d files in %s are not recordings, left alone", _FILE_, __LINE__, ret, PATH_MOUNT);
+			}
+			ret = ord_list_recordings(PATH_EVENT, EVENT_FILE_NAME_PREFIX "_", rec_evt);
+			if (ret != other_cnt_evt) {
+				other_cnt_evt = ret;
+				__LOG(LOG_WARNING, "[DSK][%s:%d] %d files in %s are not event recordings, left alone", _FILE_, __LINE__, ret, PATH_EVENT);
+			}
+			disk_file_cnt_mnt = rec_mnt.size();
+			disk_file_cnt_evt = rec_evt.size();
+
 			__LOG(LOG_INFO, "[DSK][%s:%d] %s : %0.1f/%0.1fGB, %d/%d", _FILE_, __LINE__, PATH_MOUNT, disk_use_mnt, disk_use_limit, disk_file_cnt_mnt, _TOrdConf.disk_limit_file);
 			__LOG(LOG_INFO, "[DSK][%s:%d] evt : %0.1f/%0.1fGB", _FILE_, __LINE__, disk_use_evt, disk_size_evt);
 
@@ -619,98 +727,21 @@ int CTCPServer::waitingDisk()
 			{
 				disk_op_f = TRUE;
                 __LOG(LOG_NOTICE, "[DSK][%s:%d] %s file cnt : %d > %d", _FILE_, __LINE__, PATH_MOUNT, disk_file_cnt_mnt, _TOrdConf.disk_limit_file);
-				ret = sprintf(str, "ls -pt %s | grep -v '/$' | tail -n %d | head -1", PATH_MOUNT, tail_mnt);
-				fp = popen(str, "r");
-				if (NULL == fp)
-				{
-					ret = -1;
-					perror("popen() fail");
-					__LOG(LOG_CRIT, "[DSK][%s:%d] ret:%d", _FILE_, __LINE__, ret);
-					break;
-				}
-				while (fgets(tmp, sizeof(tmp), fp));
-				ord_chomp(tmp);
+				if (tail_mnt > rec_mnt.size())
+					tail_mnt = 1;
+				const ORecording &oldest = rec_mnt[tail_mnt - 1];
+				const std::string hour = oldest.name.substr(oldest.date, 11);	/* YYYYMMDD_HH */
+				const std::string recycle = PATH_RECYCLE "/" + hour;
+				int moved = 0;
 
-				ret = pclose(fp);
-				if (ret < 0)
-				{
-					__LOG(LOG_CRIT, "[DSK][%s:%d] ret:%d", _FILE_, __LINE__, ret);
-					break;
-				}
-
-				__LOG(LOG_INFO, "[DSK][%s:%d] move target : %s", _FILE_, __LINE__, tmp);
-				//__LOG(LOG_NOTICE, "[DSK][%s:%d] log_level : %d, %d, %d", _FILE_, __LINE__, LOG_INFO, log_level, _TOrdConf.log_level);
-				//__LOG(LOG_NOTICE, "[DSK][%s:%d] strlen : %d, sizeof : %d", _FILE_, __LINE__, strlen(tmp), sizeof(tmp));
-				if ((strstr(tmp, vhlConf.muxer) != NULL || strstr(tmp, ".srt") != NULL || strstr(tmp, ".bin") != NULL) && (strstr(tmp, vhlConf.vhl_name) != NULL))
-				{
-					char *date_ptr = strchr(tmp, '_');
-					int date_index = (int)(date_ptr - tmp) + 1;
-					sysTime = getTimeFromChar(tmp, date_index);
-					__LOG(LOG_INFO, "[DSK][%s:%d] file date_index:%d", _FILE_, __LINE__, date_index);
-                    if(sysTime.wYear >= 1900 && sysTime.wMonth <= 12 && sysTime.wDay <= 31 && sysTime.wHour <= 23 && sysTime.wMinute <= 59 && sysTime.wSecond <= 59)
-                    {
-						if (snprintf(mv_time, sizeof(mv_time), "%04d%02d%02d_%02d", sysTime.wYear, sysTime.wMonth, sysTime.wDay, sysTime.wHour) >= (int)sizeof(mv_time)) {
-							ret = -1;
-							break;
-						}
-					    //__LOG(LOG_NOTICE, "[DSK][%s:%d] mv_dir : %s", _FILE_, __LINE__, mv_time);
-					    if (snprintf(mv_path, sizeof(mv_path), "%s/%s", PATH_RECYCLE, mv_time) >= (int)sizeof(mv_path)) {
-							ret = -1;
-							break;
-						}
-					    //__LOG(LOG_NOTICE, "[DSK][%s:%d] mv_path : %s", _FILE_, __LINE__, mv_path);
-					    //makeDir(mv_path);
-							if (snprintf(str, sizeof(str), "mkdir -p %s", mv_path) >= (int)sizeof(str)) {
-								ret = -1;
-								break;
-							}
-							ret = system(str);
-							if (ret < 0) {
-								__LOG(LOG_CRIT, "[DSK][%s:%d] ret:%d", _FILE_, __LINE__, ret);
-								break;
-							}
-					    //makeDir(my_strdup_printf("%s_%04d%02d%02d_%02d", vhlConf.vhl_name, sysTime.wYear, sysTime.wMonth, sysTime.wDay, sysTime.wHour));
-					    if (snprintf(str, sizeof(str), "mv -f %s/*%s* %s/", PATH_MOUNT, mv_time, mv_path) >= (int)sizeof(str)) {
-							ret = -1;
-							break;
-						}
-							//sprintf(str, "mv -f %s/%s_%s* %s/", PATH_MOUNT, vhlConf.vhl_name, mv_time, mv_path);
-					}
-					else
-					{
-						__LOG(LOG_ERR, "[DSK][%s:%d] %s is not available format in %s", _FILE_, __LINE__, tmp, PATH_MOUNT);
-						{
-							char list_cmd[STR_LEN];
-							sprintf(list_cmd, "ls -pt %s | grep -v '/$' | tail -n %d", PATH_MOUNT, fileSet_cnt);
-							if (!ord_validate_cmd_token_lines(list_cmd)) {
-								ret = -1;
-								break;
-							}
-							sprintf(str, "ls -pt %s | grep -v '/$' | tail -n %d | xargs -t -I %% sh -c '{ rm -f %s/%%; }'", PATH_MOUNT, fileSet_cnt, PATH_MOUNT);
-						}
-					}
-				}
-				else
-				{
-					//sprintf(str, "rm -f %s/%s", PATH_MOUNT, tmp);
-					__LOG(LOG_ERR, "[DSK][%s:%d] %s is not available format in %s", _FILE_, __LINE__, tmp, PATH_MOUNT);
-					{
-						char list_cmd[STR_LEN];
-						sprintf(list_cmd, "ls -pt %s | grep -v '/$' | tail -n %d", PATH_MOUNT, fileSet_cnt);
-						if (!ord_validate_cmd_token_lines(list_cmd)) {
-							ret = -1;
-							break;
-						}
-						sprintf(str, "ls -pt %s | grep -v '/$' | tail -n %d | xargs -t -I %% sh -c '{ rm -f %s/%%; }'", PATH_MOUNT, fileSet_cnt, PATH_MOUNT);
-					}
-				}
-
-				__LOG(LOG_NOTICE, "[DSK][%s:%d] %s", _FILE_, __LINE__, str);
-				ret = system(str);
-				if (ret < 0) {
-					__LOG(LOG_CRIT, "[DSK][%s:%d] ret:%d", _FILE_, __LINE__, ret);
-					tail_mnt+=_TOrdConf.cameraNum;
-				}
+				mkdir(PATH_RECYCLE, 0755);
+				mkdir(recycle.c_str(), 0755);
+				for (const ORecording &rec : rec_mnt)
+					if (rec.name.compare(rec.date, hour.size(), hour) == 0 && ord_remove_recording(PATH_MOUNT, rec.name, recycle))
+						moved++;
+				__LOG(LOG_NOTICE, "[DSK][%s:%d] moved %d recordings to %s", _FILE_, __LINE__, moved, recycle.c_str());
+				if (moved == 0)
+					tail_mnt++;
 				else tail_mnt = 1;
 			}
 
@@ -748,29 +779,16 @@ int CTCPServer::waitingDisk()
 
 				if (tmp[0] == 0)
                 {
-                    sprintf(str, "ls -l %s | grep ^- | wc -l", PATH_RECYCLE);
-                    fp = popen(str, "r");
-                    if (NULL == fp)
-                    {
-                        ret = -1;
-                        perror("popen() fail");
-                        __LOG(LOG_CRIT, "[DSK][%s:%d] ret:%d", _FILE_, __LINE__, ret);
-                        break;
-                    }
-					while (fgets(tmp, sizeof(tmp), fp));
-					ord_chomp(tmp);
-                    ret = pclose(fp);
+					int removed = 0;
 
 					__LOG(LOG_ERR, "[DSK][%s:%d] no file in recycle folder, delete file in %s", _FILE_, __LINE__, PATH_MOUNT);
-					{
-						char list_cmd[STR_LEN];
-						sprintf(list_cmd, "ls -pt %s | grep -v '/$' | tail -n %d", PATH_MOUNT, fileSet_cnt);
-						if (!ord_validate_cmd_token_lines(list_cmd)) {
-							ret = -1;
+					for (const ORecording &rec : rec_mnt) {
+						if (removed == fileSet_cnt)
 							break;
-						}
-						sprintf(str, "ls -pt %s | grep -v '/$' | tail -n %d | xargs -t -I %% sh -c '{ rm -f %s/%%; }'", PATH_MOUNT, fileSet_cnt, PATH_MOUNT);
+						if (ord_remove_recording(PATH_MOUNT, rec.name, ""))
+							removed++;
 					}
+					__LOG(LOG_NOTICE, "[DSK][%s:%d] deleted %d recordings in %s", _FILE_, __LINE__, removed, PATH_MOUNT);
 				}
 				else
 				{
@@ -799,16 +817,15 @@ int CTCPServer::waitingDisk()
 							break;
 						}
 					}
-				}
 
-				__LOG(LOG_NOTICE, "[DSK][%s:%d] %s", _FILE_, __LINE__, str);
-				ret = system(str);
-                if (ret != 0) {
-                    __LOG(LOG_CRIT, "[DSK][%s:%d] ret:%d", _FILE_, __LINE__, ret);
-					tail_recycle++;
-                    //break;
-                }
-				else tail_recycle = 1;
+					__LOG(LOG_NOTICE, "[DSK][%s:%d] %s", _FILE_, __LINE__, str);
+					ret = system(str);
+					if (ret != 0) {
+						__LOG(LOG_CRIT, "[DSK][%s:%d] ret:%d", _FILE_, __LINE__, ret);
+						tail_recycle++;
+					}
+					else tail_recycle = 1;
+				}
 			}
 
   			(disk_use_evt > disk_size_evt) ? (disk_size_over_evt=true):(disk_size_over_evt=false);
@@ -817,90 +834,22 @@ int CTCPServer::waitingDisk()
 			{
 				disk_op_f = TRUE;
 				__LOG(LOG_NOTICE, "[DSK][%s:%d] evt : %0.1f/%0.1fGB %d/%d", _FILE_, __LINE__, disk_use_evt, disk_size_evt, disk_file_cnt_evt, 15000);
-				ret = snprintf(str, sizeof(str), "ls -pt %s | grep -v '/$' | tail -n %d | head -1", PATH_EVENT, tail_event);
-				if (ret < 0 || ret >= (int)sizeof(str)) {
-					ret = -1;
+				if (tail_event > rec_evt.size())
+					tail_event = 1;
+				if (rec_evt.empty()) {
+					__LOG(LOG_ERR, "[DSK][%s:%d] no event recording to delete in %s", _FILE_, __LINE__, PATH_EVENT);
 					break;
 				}
-				__LOG(LOG_NOTICE, "[DSK][%s:%d] %s", _FILE_, __LINE__, str);
-				// ret = sprintf(str, "ls -ptr /mnt/event | grep -v '/$' | awk 'NR == 1 {print $0; exit}'");
-				fp = popen(str, "r");
-				if (NULL == fp)
-				{ 
-					ret = -1;
-					perror("popen() fail");
-					__LOG(LOG_CRIT, "[DSK][%s:%d] ret:%d", _FILE_, __LINE__, ret);
-					break;
-				}
-				while (fgets(tmp, sizeof(tmp), fp));
-				ord_chomp(tmp);
-				ret = pclose(fp);
-				if (ret < 0)
-				{
-					__LOG(LOG_CRIT, "[DSK][%s:%d] ret:%d", _FILE_, __LINE__, ret);
-					break;
-				}
-				// memset(tmp, 0, 25);
-				// memcpy(tmp, str, 24);
-				__LOG(LOG_INFO, "[DSK][%s:%d] evt remove target : %s", _FILE_, __LINE__, tmp);
-				if((strstr(tmp, vhlConf.muxer) != NULL || strstr(tmp, ".srt") != NULL || strstr(tmp, ".bin") != NULL) && (strstr(tmp, vhlConf.vhl_name) != NULL))
-				{
-                    sysTime = getTimeFromChar(tmp, strlen(vhlConf.vhl_name)+1+4);
-					if(sysTime.wYear >= 1900 && sysTime.wMonth <= 12 && sysTime.wDay <= 31 && sysTime.wHour <= 23 && sysTime.wMinute <= 59 && sysTime.wSecond <= 59)
-                    {
-						ret = snprintf(str, sizeof(str), "rm -r %s/%s_%s_%04d%02d%02d_%02d%02d*", PATH_EVENT, EVENT_FILE_NAME_PREFIX, vhlConf.vhl_name, \
-								sysTime.wYear, sysTime.wMonth, sysTime.wDay, sysTime.wHour, sysTime.wMinute);
-						if (ret < 0 || ret >= (int)sizeof(str)) {
-							ret = -1;
-							break;
-						}
-					}
-					else
-					{
-						__LOG(LOG_ERR, "[DSK][%s:%d] %s is not available format in %s", _FILE_, __LINE__, tmp, PATH_EVENT);
-						ord_chomp(tmp);
-						if (!ord_is_safe_shell_token(tmp)) {
-							__LOG(LOG_ERR, "[DSK][%s:%d] unsafe evt token: %s", _FILE_, __LINE__, tmp);
-							ret = -1;
-							break;
-						}
-						ret = snprintf(str, sizeof(str), "rm -r %s/%s*", PATH_EVENT, tmp);
-						if (ret < 0 || ret >= (int)sizeof(str)) {
-							ret = -1;
-							break;
-						}
-					}
-				}
-				else
-				{
-					__LOG(LOG_ERR, "[DSK][%s:%d] %s is not available format in %s", _FILE_, __LINE__, tmp, PATH_EVENT);
-					{
-						char list_cmd[STR_LEN];
-						ret = snprintf(list_cmd, sizeof(list_cmd), "ls -pt %s | grep -v '/$' | tail -n %d | head -n %d", PATH_EVENT, fileSet_cnt, fileSet_cnt);
-						if (ret < 0 || ret >= (int)sizeof(list_cmd)) {
-							ret = -1;
-							break;
-						}
-						if (!ord_validate_cmd_token_lines(list_cmd)) {
-							ret = -1;
-							break;
-						}
-						ret = snprintf(str, sizeof(str), "ls -pt %s | grep -v '/$' | tail -n %d | head -n %d | xargs -t -I %% sh -c '{ rm -rf %s/%%; }'", \
-									PATH_EVENT, fileSet_cnt, fileSet_cnt, PATH_EVENT);
-						if (ret < 0 || ret >= (int)sizeof(str)) {
-							ret = -1;
-							break;
-						}
-					}
-				}
+				const ORecording &oldest = rec_evt[tail_event - 1];
+				const std::string minute = oldest.name.substr(0, oldest.date + 13);	/* evt_<vehicle>_YYYYMMDD_HHMM */
+				int removed = 0;
 
-				//ret = sprintf(str, "rm -f /%s/%s*", PATH_EVENT, tmp);
-				__LOG(LOG_NOTICE, "[DSK][%s:%d] %s", _FILE_, __LINE__, str);
-				ret = system(str);
-				if (ret < 0) {
-					__LOG(LOG_CRIT, "[DSK][%s:%d] ret:%d", _FILE_, __LINE__, ret);
+				for (const ORecording &rec : rec_evt)
+					if (rec.name.compare(0, minute.size(), minute) == 0 && ord_remove_recording(PATH_EVENT, rec.name, ""))
+						removed++;
+				__LOG(LOG_NOTICE, "[DSK][%s:%d] deleted %d event recordings of %s", _FILE_, __LINE__, removed, minute.c_str());
+				if (removed == 0)
 					tail_event++;
-				}
 				else tail_event = 1;
 			}
 		} while (0);

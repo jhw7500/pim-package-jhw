@@ -1,5 +1,23 @@
 # PIM Package Release Notes
 
+## Next version (not numbered yet)
+
+Added after 1.0.0.15. The package version is not raised yet (`DEBIAN/control` says 1.0.0.15).
+
+- **ORD disk cleanup (#322).** When ORD cleans the top of the SD card (`/mnt/sd_cam`) and the `event` folder, it now counts, moves
+  and deletes only files with a recording name: `<vehicle>_<YYYYMMDD>_<HHMMSS>` at the start and `.mp4`, `.ts`, `.srt` or `.bin` at
+  the end, with `evt_` in front in the `event` folder.
+  - Other files, such as notes or settings, are not deleted and do not count towards the file limit. Their number is logged only when
+    it changes. Before, the oldest files were deleted whatever they were.
+  - The cleanup goes on when the oldest file has a space or a non-ASCII character in its name. Before, it stopped there on every pass
+    and the SD card could fill up.
+  - Recordings made before the vehicle name or the container format (mp4, ts) was changed, and recordings of a vehicle with `_` in its
+    name, go through the `recycle` folder before they are deleted. Before, they were deleted at once.
+  - Large files that are not recordings leave less room for recordings.
+  - The ORD program now uses `libstdc++`, which it did not before. The packaged `gstApp` already uses it.
+- **Test.** `test/ord/disk_cleanup_test.sh` runs the real ORD in a container and checks 20 cases. With the source before this change,
+  14 fail, and the 6 that must not change pass.
+
 ## Unreleased (2026-12-22)
 
 ### 1.0.0.15 — Camera recovery and recording fixes, lower monitoring CPU (issues #276, #278, #286, #297, #307, #316, #330)
