@@ -22,8 +22,16 @@ Added after 1.0.0.15. The package version is not raised yet (`DEBIAN/control` sa
   channel also gets `,video=<state>` (`ch0=ok(119>134),video=UNLOCKED`). When the ISP counter advances but nothing is recorded, it
   tells the part before the deserializer (`UNLOCKED`) from the part after it (`LOCKED`). Section 2.6 of
   `docs/file_check_reboot-behavior.md` explains how to read it. Only the log changes: the kind and number of requests and the number
-  of `health_raw` reads are the same. The packaged `max9296.ko` does not report `video_lock` yet, so the line stays as it was until
-  the driver is updated.
+  of `health_raw` reads are the same.
+- **max9296 `a7a6fc4`** (was `8b36f5b`). Two source changes: jhw7500/max9296#140 and #141 (issue #139). #141 adds `video_lock` to
+  each channel in `health_raw`, so the line above now gets `,video=<state>`. The driver reads one more register per active channel
+  and sample, and `schema` stays 1. With #140, `set_fmt` always sets `field` to `V4L2_FIELD_NONE`. The module parameter names are
+  the same as before.
+  - Checked on board `.4` (1.0.0.15, ch1 and ch3 at FHD 15 fps) with the new module and the new `chk_cam_operate.sh` put in place
+    temporarily, by calling the log function while the service was recording. Both channels normally showed `video=LOCKED`. Only the
+    channel whose serializer video output was switched off showed `video=UNLOCKED`, or `video=LOCKED>UNLOCKED` when it was switched
+    off between the two reads, and it went back to `LOCKED` when switched on again. The original files were put back afterwards.
+  - There is no line from a real recovery request yet.
 - **Test.** `test/ord/disk_cleanup_test.sh` runs the real ORD in a container and checks 23 cases. With the source before this change,
   15 fail, and the 8 that must not change pass.
 
