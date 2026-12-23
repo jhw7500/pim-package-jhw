@@ -31,6 +31,7 @@
 #define UNUSED(x)           (void)(x)
 #define EDGECONF_LOCK       "/tmp/edgeconf.lock"
 #define EDGECONF_PATH "/root/shared_v/edgeconf_pim.json"
+#define MANUAL_UPGRADE_MARKER "/opt/pim/etc/manual-upgrade.sha256"
 
 #define PASSWD_LOCK       "/tmp/.passwd.lock"
 #define PASSWD_PATH "/root/shared_v/.passwd"
@@ -698,6 +699,14 @@ static int cmd_upload_config(const Json::Value& data, std::string& ans) {
         new_fpath += data["FNAME"].asString();
     } else
         return PIMERR_INVALID_PACKET;
+    // 다른 이름으로 두면 다음 부팅 때 config_guard.sh가 예전 edgeconf_pim.json을 되살린다.
+    // 수동 업그레이드 장비는 init.py가 백업을 갱신하지 않으므로 그 예전 설정이 쓰인다.
+    if(access(MANUAL_UPGRADE_MARKER, F_OK) == 0) {
+        struct stat st;
+        // 폴더가 edgeconf_pim.json 자리로 옮겨지면 다시 올려도 바뀌지 않는다. 기존 파일을 지우기 전에 거절한다.
+        if(stat(fpath.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) return PIMERR_FILE_NOT_FOUND;
+        new_fpath = EDGECONF_PATH;
+    }
 
     if(access(fpath.c_str(),F_OK) != 0) return PIMERR_FILE_NOT_FOUND;   /* 파일이 존재하는지 확인 */
     if(chmod(fpath.c_str(), 0755) < 0) return PIMERR_FAIL;    /* 파일 권한 바꾸기 */
@@ -760,6 +769,16 @@ static const struct {
     {"INIT_PASSWORD", cmd_init_password},
     {"", NULL}
 };
+
+static void apply_network_config() {
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-result"
+    // init.py는 인증값과 설정 파일을 바꿀 수 있다. 수동 업그레이드 장비에서는 fwdriver, cis.sh와 같이 부르지 않는다.
+    if(access(MANUAL_UPGRADE_MARKER, F_OK) != 0)
+        system("python3 /opt/cis/bin/init.py");
+    system("python3 /opt/cis/bin/update_network.py");
+#pragma GCC diagnostic pop
+}
 
 Tcpsvr::Tcpsvr() {
     run_flag_ = false;
@@ -853,20 +872,12 @@ bool Tcpsvr::Begin(uint16_t port) {
 
                     if(update_network_flag_ == true) {
                         update_network_flag_ = false;
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wunused-result"         
-                        system("python3 /opt/cis/bin/init.py");
-                        system("python3 /opt/cis/bin/update_network.py");
-#pragma GCC diagnostic pop                         
+                        apply_network_config();
                     }
 
                     if(reload_configfile_flag_ == true) {
                         reload_configfile_flag_ = false;
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wunused-result"
-                        system("python3 /opt/cis/bin/init.py");
-                        system("python3 /opt/cis/bin/update_network.py");
-#pragma GCC diagnostic pop
+                        apply_network_config();
                     }
                 } else {
                     Json::Reader reader;

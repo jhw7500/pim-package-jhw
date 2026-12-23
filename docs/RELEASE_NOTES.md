@@ -77,6 +77,15 @@
   that sees no WLAN within 60 seconds at boot reboots at most 3 times in a row (count in
   `/var/lib/pim-cis/wlan_reboots`, removed on a boot that finds WLAN). Start behaviour without the marker is
   unchanged.
+- **Configuration changes on a manually upgraded device (#328).** With the marker present, `vsd` runs only
+  `update_network.py`, not `init.py`, after the app changes the network settings (`NETWORK` in `SET_CONFIG`) or
+  uploads a configuration file (`UPLOAD_CONFIG`). `init.py` can rewrite the preserved credentials or replace the
+  configuration file with a backup or the default. In return, the values in an uploaded file are not corrected
+  for the device. When the file comes from another device, set `device_id`, the wireless `identity` and
+  credentials, the camera channels above the device's maximum and `SENSORS` by hand (see
+  `tools/manual-upgrade/README.md`). An uploaded file is stored as `edgeconf_pim.json` whatever its name, because
+  another name would bring the old settings back at the next boot. Checked with a built `vsd` in an isolated
+  arm64 container, not on a device.
 - **gstApp (jhw7500/gstApp#177, gstApp issue #171).** gstApp is now the `98f246f` build (previously `d7529e6`).
   With `capture.direct_yuv` on, the capture expands the camera's narrow-range values to full range while it
   splits YUY2 into planes, so its JPEGs have the same luma range and saturation as the G2D path. `direct_yuv` is
@@ -85,7 +94,7 @@
   `DEBIAN/postinst` only the boot dtb step changed (#278).
 - **In-house 0.6.4 sync-back** (2026-12-23). The in-scope changes of GitLab PIM `78b11cc..07c4acf`:
   - When `vsd` applies the network settings again, it runs `init.py` before `update_network.py` (GitLab vsd
-    `4756c89`).
+    `4756c89`). A device with the manual-upgrade marker does not run it, see #328 above.
   - `upgrade_file/setup.sh` installs pimwebserver 1.1.4. That deb is not tracked in this repository and has to be
     added by hand before packaging here.
   - `dist/pim/opt/cis/bin/init.py` holds site-specific network settings and is now kept separately in each
