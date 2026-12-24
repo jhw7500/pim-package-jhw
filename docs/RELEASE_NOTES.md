@@ -1,9 +1,12 @@
 # PIM Package Release Notes
 
-## Next version (not numbered yet)
+## Unreleased (2026-12-24)
 
-Added after 1.0.0.16. The package version is not raised yet (`DEBIAN/control` says 1.0.0.16).
+### 1.0.0.17 — A channel that lost only its video gets a driver reload at once, without app restarts first (issue #336)
 
+- Package version is `1.0.0.17`. `dpkg --compare-versions 1.0.0.17 gt 1.0.0.16` is true.
+- The change history in `DEBIAN/control` has a `1.0.0.17` line.
+- The recovery order below is the only change in behaviour from 1.0.0.16. gstApp and the drivers are the same files as in 1.0.0.16.
 - **Recovery order (#336).** When a channel's recording is missing, its ISP still puts out frames, and no video arrives at the
   deserializer, the file check ladder skips the two `gstapp_restart` steps and requests `module_reload` on the first failure. An app
   restart cannot clear this state, because the driver reuses the camera that is already initialised. On a development board with
