@@ -12,6 +12,10 @@
 | Deploy 도구 | `~/ai/opencode/projects/gstApp/update_bin.sh` |
 | Deploy target (pim tracked) | `dist/pim/usr/local/bin/gstApp` |
 
+`rtspAccount` 도 gstApp 저장소에서 나온다(`./make-for-imx8 bin/rtspAccount`). gstApp 과 같은 코드로 비밀번호 파일을 읽으므로 같은
+커밋에서 빌드해 함께 싣는다. `update_bin.sh` 는 이 파일을 복사하지 않는다. `dist/pim/usr/local/bin/rtspAccount` 로 직접 복사한 뒤
+`python3 tools/verify_binaries.py --update dist/pim/usr/local/bin/rtspAccount --set-commit <커밋>` 으로 매니페스트를 맞춘다.
+
 ## 빌드 + 배포 워크플로우
 
 ```bash
