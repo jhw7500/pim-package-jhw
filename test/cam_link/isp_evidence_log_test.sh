@@ -4,8 +4,9 @@
 #
 # 배경: 파일 검사 실패 로그는 파일이 빠진 채널만 남긴다. ISP 하나가 멈추면 같은 CSI 의 두 채널이 함께 빠지므로
 # 어느 ISP 가 멈췄는지, ISP 쪽 문제인지는 복구가 끝나면 알 수 없다. 사다리는 복구를 요청하기 직전에 드라이버의
-# health_raw 를 두 번 읽어 채널별 프레임 카운터(hinf_count)가 움직였는지를 한 줄로 남긴다. 기록 전용이라
-# 어떤 입력에서도 rc 0 이고 요청을 바꾸지 않는다.
+# health_raw 를 두 번 읽어 채널별 프레임 카운터(hinf_count)가 움직였는지를 한 줄로 남긴다. 어떤 입력에서도
+# rc 0 이고, 이 함수가 요청을 바꾸지는 않는다. 같은 두 읽기에서 함께 뽑는 채널 목록(isp_evidence_no_video, #336)과
+# 그것으로 요청을 앞당기는 판정은 unlocked_floor_test.sh 가 본다.
 #
 # ISP_EVIDENCE_DAEMON=<경로> 로 다른 사본을 시험할 수 있다.
 source "$(dirname "$0")/lib.sh"
@@ -127,6 +128,15 @@ for bad in '"LOCKED"' 'null' '[]' '{}' '{"status":1}' '{"status":""}' '{"status"
     run 'file check failure' > /dev/null
     t_eq "video_lock 이 $(jq -c '.channels[0].video_lock' "$WORK/s2/i2c2") 이면 붙이지 않는다" "$(evidence)" "ch0=STALL(119>119) | unreadable"
 done
+
+# 채널 목록(#336)은 첫 읽기의 링크·켜짐도 본다. 그 형식이 달라 목록을 못 뽑아도 로그 줄은 잃지 않는다.
+reset_samples
+for s in s1 s2; do
+    hr 2 true false 1 0:true:true:119:OK:UNLOCKED 1:true:true:120:OK:LOCKED > "$WORK/$s/i2c2"
+done
+jq -c '.channels[0].link = "up"' "$WORK/s1/i2c2" > "$WORK/s1/i2c2.new" && mv "$WORK/s1/i2c2.new" "$WORK/s1/i2c2"
+run 'file check failure' > /dev/null
+t_eq "첫 읽기의 link 형식이 달라도 줄은 그대로다" "$(evidence)" "ch0=STALL(119>119),video=UNLOCKED ch1=STALL(120>120),video=LOCKED | unreadable"
 
 echo "=== 읽지 못하는 경우(사다리는 그대로 간다) ==="
 reset_samples

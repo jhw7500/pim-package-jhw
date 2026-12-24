@@ -128,7 +128,8 @@ echo "=== 쉬는 동안 ==="
 # SHOW_EV=1 이면 ISP 근거 로그(ladder_isp_evidence_log)를 부른 사유를 끝에 덧붙인다.
 # PARTIAL=1 이면 지금 떠 있는 앱이 prepare 실패로 채널이 빠진 채 뜬 것으로 본다. 월반 판정 대역은 원문과
 # 같은 일을 한다(횟수 2 이하일 때만 서고, 서면 횟수를 재적재 단계 3 으로 올린다). 판정 자체는
-# test/cam_link/partial_prepare_floor_test.sh 가 본다.
+# test/cam_link/partial_prepare_floor_test.sh 가 본다. NOVIDEO=1 이면 빠진 채널의 영상만 끊긴 것으로 본다(#336).
+# 그 판정 대역도 원문과 같은 일을 하고, 판정 자체는 test/cam_link/unlocked_floor_test.sh 가 본다.
 gate() {
     (
         KEY=test tag=test ENABLE_VAL=true file_chk_reboot=false
@@ -141,6 +142,10 @@ gate() {
         ladder_isp_evidence_log() { ev="${ev:+$ev,}$1"; }
         file_check_partial_floor() {
             [ "${PARTIAL:-0}" = 1 ] && [ "$retry_total" -le 2 ] || return 1
+            retry=$((3 - retry_boot)); retry_total=3
+        }
+        file_check_unlocked_floor() {
+            [ "${NOVIDEO:-0}" = 1 ] && [ "$retry_total" -le 2 ] || return 1
             retry=$((3 - retry_boot)); retry_total=3
         }
         read_driver_disconnect() { echo 0; }
@@ -169,6 +174,14 @@ t_eq "파일 검사: 쉰 뒤의 PARTIAL 은 재적재, 하드 리셋 순으로 �
 t_eq "파일 검사: 쉬지 않을 때의 PARTIAL 월반은 재적재 자리(3)로 간다" "$(PARTIAL=1 gate "$WORK/file_gate.sh" 0 0)" \
     "module_reload|file check failure retry=3 boot=0 total=3 asked=[file check failure]"
 t_eq "파일 검사: 쉬는 중 분기는 월반 판정을 부르지 않는다" "$(awk '/ladder_on_hold "file check failure"/ { p = 1 } p && /elif \(\( cam_disconnect_flag == 0x0 \)\); then/ { exit } p' "$WORK/file_gate.sh" | grep -v '^[[:space:]]*#' | grep -c -E 'file_check_partial_floor|cam_submit_internal_action')" 0
+t_eq "파일 검사: 영상만 끊긴 채널이면 재적재 자리(3)로 가고, 이어지면 하드 리셋이다" "$(NOVIDEO=1 gate "$WORK/file_gate.sh" "0 0" 0)" \
+    "module_reload|file check failure,camera_hard_reset|file check failure retry=4 boot=0 total=4 asked=[file check failure]"
+t_eq "파일 검사: 쉬는 중에는 영상만 끊긴 채널이어도 세지도 요청하지도 않는다" "$(NOVIDEO=1 gate "$WORK/file_gate.sh" "1 1" 0)" \
+    "- retry=0 boot=0 total=0 asked=[file check failure]"
+t_eq "파일 검사: 두 판정이 함께 서도 한 번만 올린다" "$(PARTIAL=1 NOVIDEO=1 gate "$WORK/file_gate.sh" 0 0)" \
+    "module_reload|file check failure retry=3 boot=0 total=3 asked=[file check failure]"
+t_eq "시작 마커: 영상만 끊긴 채널이어도 예전처럼 1 부터 센다" "$(NOVIDEO=1 gate "$WORK/marker_gate.sh" 0 0 0)" \
+    "gstapp_restart|gstapp start marker missing retry=0 boot=1 total=1 asked=[gstapp start marker missing]"
 t_eq "시작 마커: 쉬는 중이면 세지도 요청하지도 않는다" "$(gate "$WORK/marker_gate.sh" 1 0 0)" \
     "- retry=0 boot=0 total=0 asked=[gstapp start marker missing]"
 t_eq "시작 마커: 쉬지 않으면 1 부터 센다" "$(gate "$WORK/marker_gate.sh" 0 0 0)" \
@@ -180,6 +193,7 @@ t_eq "시작 마커: 끊김 분기는 쉬는 것과 무관하다" "$(gate "$WORK
 # 뒤에 어느 검사가 실패하든 그 자리(4)가 하드 리셋이다. 드라이버 미적재 사다리의 실패가 섞여 그 자리를
 # 건너뛴 채 한계를 넘으면, 포기하기 전에 하드 리셋을 한 번 낸다(#192).
 # both <"file|marker|driver:쉬는 중이면 1" …> : PARTIAL 기동이 이어지는 동안 블록을 차례로 돌린다.
+# NOVIDEO=1 이면 PARTIAL 기동 대신 빠진 채널의 영상만 끊긴 상태가 이어진다(#336).
 # REBOOT=true 면 file_check_reboot 가 켜진 설정이다(기본은 꺼짐).
 both() {
     (
@@ -192,7 +206,11 @@ both() {
         ladder_hold_start() { holds=$((holds + 1)); }
         ladder_isp_evidence_log() { :; }
         file_check_partial_floor() {
-            [ "$retry_total" -le 2 ] || return 1
+            [ "${NOVIDEO:-0}" = 0 ] && [ "$retry_total" -le 2 ] || return 1
+            retry=$((3 - retry_boot)); retry_total=3
+        }
+        file_check_unlocked_floor() {
+            [ "${NOVIDEO:-0}" = 1 ] && [ "$retry_total" -le 2 ] || return 1
             retry=$((3 - retry_boot)); retry_total=3
         }
         read_driver_disconnect() { echo 0; }
@@ -224,6 +242,16 @@ t_eq "켜진 설정: 파일 검사가 끝에 와도 같다" "$(REBOOT=true both 
     "module_reload,camera_hard_reset,reboot_fallback total=5 holds=0"
 t_eq "켜진 설정: 파일 검사만 이어져도 같다" "$(REBOOT=true both file:0 file:0 file:0)" \
     "module_reload,camera_hard_reset,reboot_fallback total=5 holds=0"
+# 영상만 끊긴 채널(#336)도 같은 자리로 올라가므로 섞여도 순서가 같다. 드라이버 미적재나 시작 마커가 먼저 센
+# 뒤에 파일 검사가 실패하면 재시작 자리를 건너 재적재로 간다. 미적재 뒤에는 재적재가 두 번 이어질 수 있다.
+t_eq "영상만 끊긴 채널: 재적재, 하드 리셋, 재부팅 순이다" "$(NOVIDEO=1 REBOOT=true both file:0 marker:0 file:0)" \
+    "module_reload,camera_hard_reset,reboot_fallback total=5 holds=0"
+t_eq "영상만 끊긴 채널: 시작 마커가 먼저 실패하면 재시작, 재적재, 하드 리셋 순이다" "$(NOVIDEO=1 both marker:0 file:0 marker:0)" \
+    "gstapp_restart,module_reload,camera_hard_reset total=4 holds=0"
+t_eq "영상만 끊긴 채널: 드라이버 미적재 뒤에는 재적재가 이어진 다음 하드 리셋이다" "$(NOVIDEO=1 both driver:0 file:0 file:0)" \
+    "module_reload,module_reload,camera_hard_reset total=4 holds=0"
+t_eq "영상만 끊긴 채널: 꺼진 설정은 하드 리셋 다음 실패에서 쉬고, 쉰 뒤에도 같은 순서다" "$(NOVIDEO=1 both file:0 file:0 file:0 file:1 file:0 file:0)" \
+    "module_reload,camera_hard_reset,module_reload,camera_hard_reset total=4 holds=1"
 # 쉰 뒤의 새 주기는 표시가 내려간 채 시작한다.
 t_eq "꺼진 설정: 주기마다 하드 리셋을 거친 뒤 쉰다" "$(both file:0 marker:0 marker:0 file:0 marker:0 marker:0)" \
     "module_reload,camera_hard_reset,module_reload,camera_hard_reset total=0 holds=2"

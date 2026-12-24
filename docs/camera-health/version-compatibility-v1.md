@@ -29,8 +29,10 @@ package dependency/capability gate가 recovery enable을 거부해야 한다.
 
 예외: `PIM shadow` 조합에서도 legacy 파일검사 사다리는 gstApp health JSON 의 기동 중 prepare 실패
 표기 하나를 읽고, 그것으로 자기 사다리 단계만 앞당긴다(pim-package-jhw#223,
-`health-contract-v1.md` §6). 판정권 전환(아래 5단계)이나 별도 recovery enable(6단계)을 기다리지
-않는 유일한 소비다. gstApp 이 legacy 이면 그 파일이 없으므로 현재 동작 그대로다.
+`health-contract-v1.md` §6). gstApp 이 legacy 이면 그 파일이 없으므로 현재 동작 그대로다. 같은 사다리는
+max9296 `health_raw` 의 카운터와 `video_lock` 도 읽어 같은 방식으로 단계를 앞당긴다(pim-package-jhw#336,
+같은 절). max9296 이 legacy 이거나 `video_lock` 을 주지 않으면 현재 동작 그대로다. 판정권 전환(아래 5단계)이나
+별도 recovery enable(6단계)을 기다리지 않는 소비는 이 둘뿐이다.
 
 ## 배포 순서
 
