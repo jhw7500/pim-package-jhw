@@ -16,8 +16,10 @@
     the start of the minute.
   - When the first file after the app started got the name of the next minute, the next minute overwrote everything recorded until
     then (up to about 30 s). There were two such starts, and in both the app ended before the next minute, so nothing was lost.
-  - Known limit: when the first files of the channels open on both sides of second 59 of a minute right after a start, a few seconds
-    per channel can still be lost.
+  - Known limits: right after a start, a few seconds per channel can still be lost in two cases: the first files of the channels open
+    on both sides of second 59 of a minute, or the cameras come up late and the first files open during second 59. The second case was
+    in the previous version too and appears once in the logs of the two boards. When the app restarts within a minute, the part of
+    that minute recorded before the restart is still overwritten.
 - **ORD disk cleanup (#322).** When ORD cleans the top of the SD card (`/mnt/sd_cam`) and the `event` folder, it now counts, moves
   and deletes only files with a recording name: `<vehicle>_<YYYYMMDD>_<HHMMSS>` at the start and `.mp4`, `.ts`, `.srt` or `.bin` at
   the end, with `evt_` in front in the `event` folder. A recording that `chk_cam_operate.sh` stored with `.ramdup.<digits>` added,
