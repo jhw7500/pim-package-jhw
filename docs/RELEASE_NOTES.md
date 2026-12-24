@@ -1,9 +1,12 @@
 # PIM Package Release Notes
 
-## Next version (not numbered yet) — RTSP password kept out of the logs, vsd replies match what was saved (issues #339, #341)
+## Unreleased (2026-12-24)
 
-Added after 1.0.0.17. The package version is not raised yet (`DEBIAN/control` says 1.0.0.17).
+### 1.0.0.18 — RTSP password kept out of the logs, vsd replies match what was saved (issues #339, #341)
 
+- Package version is `1.0.0.18`. `dpkg --compare-versions 1.0.0.18 gt 1.0.0.17` is true.
+- The change history in `DEBIAN/control` has a `1.0.0.18` line.
+- The items below are the only changes from 1.0.0.17. The drivers and the recovery scripts are the same files as in 1.0.0.17.
 - **gstApp (jhw7500/gstApp#185, gstApp issue #184).** gstApp is now the `e7069cb` build (previously `a62fbf7`). The three startup log
   lines show `*****` instead of the RTSP password. The id and the port are still logged. It also no longer reads past its buffer when
   the password file is damaged and 1024 bytes or longer.
@@ -35,8 +38,6 @@ Added after 1.0.0.17. The package version is not raised yet (`DEBIAN/control` sa
 - **Tests.** `test/vsd/vsd_unit_policy_test.sh` also checks the two output settings. The new `test/vsd/save_reply_test.sh` checks the
   replies and passwords above in an isolated container with the real `chpasswd` and the installed `libpiencrypt`. Run it locally: CI does
   not build vsd. Not checked on a board yet.
-
-## Unreleased (2026-12-24)
 
 ### 1.0.0.17 — A channel that lost only its video gets a driver reload at once, without app restarts first (issue #336)
 
