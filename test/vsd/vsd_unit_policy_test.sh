@@ -13,6 +13,10 @@
 # see.  No component in this package observes vsd-operate and the tree contains
 # no `systemctl reset-failed`, so recovery from a latched failure is manual or a
 # reboot.  Visibility is the deliverable, not automated repair.
+#
+# Standard output must stay out of the journal: vsd prints whole requests and
+# config replies there, and the stored and new RTSP passwords when one is
+# changed.  Standard error stays, because update failures are reported there.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -28,7 +32,8 @@ import sys
 
 want = {
     "Unit": {"StartLimitIntervalSec": "60s", "StartLimitBurst": "5"},
-    "Service": {"Type": "simple", "Restart": "on-failure", "RestartSec": "3s"},
+    "Service": {"Type": "simple", "Restart": "on-failure", "RestartSec": "3s",
+                "StandardOutput": "null", "StandardError": "journal"},
 }
 
 parser = configparser.ConfigParser(strict=False, allow_no_value=True)
