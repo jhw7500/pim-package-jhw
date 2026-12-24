@@ -1,5 +1,5 @@
 Package: pim-mp
-Version: 1.0.0.17
+Version: 1.0.0.18
 Replaces: cis
 Breaks: cis
 Section: test
@@ -98,3 +98,4 @@ Description: PIM application
 1.0.0.15 : camera recovery steps such as the reboot after a failed hard reset are no longer refused when an earlier request of that step left a torn finish record or a FAILED record without a result; recordings stay playable when gstApp is restarted in the middle of a minute; lower CPU use of the monitoring scripts and the vcm subtitle thread; only the default and the built-in-ISI boot dtb are packaged, and the installer copies them only when the boot partition is mounted; gstApp 98f246f stores direct_yuv captures (off by default) in the full value range; VSD reports the installed version and the update result
 1.0.0.16 : gstApp a62fbf7 fixes three rare cases in which the file of a minute was opened twice and the start of that recording was overwritten (seconds, up to about 30 s right after a start); the ORD cleanup of the SD card counts and deletes only files with a recording name; max9296 a7a6fc4 reports a video lock state per channel, and the log line before a camera recovery request shows it
 1.0.0.17 : when the recording of a channel is missing and its ISP still puts out frames but no video arrives at the deserializer, the camera recovery requests a driver reload at once instead of restarting gstApp twice first; no other change from 1.0.0.16
+1.0.0.18 : gstApp e7069cb no longer writes the RTSP password to its log and no longer reads past its buffer when the password file is damaged; new command rtspAccount shows the stored RTSP id and password to root; the standard output of vsd, which holds requests and passwords, no longer goes to the journal; vsd passes a new password to chpasswd without a shell and refuses an empty password, one with control characters and one longer than 255 bytes; vsd no longer answers success when it did not save the configuration or the password
