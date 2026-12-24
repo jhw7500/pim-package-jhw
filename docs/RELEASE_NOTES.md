@@ -1,5 +1,25 @@
 # PIM Package Release Notes
 
+## Next version (not numbered yet) — RTSP password kept out of the logs, `rtspAccount` command (issue #339)
+
+Added after 1.0.0.17. The package version is not raised yet (`DEBIAN/control` says 1.0.0.17).
+
+- **gstApp (jhw7500/gstApp#185, gstApp issue #184).** gstApp is now the `e7069cb` build (previously `a62fbf7`). The three startup log
+  lines show `*****` instead of the RTSP password. The id and the port are still logged. It also no longer reads past its buffer when
+  the password file is damaged and 1024 bytes or longer.
+- **Account command.** Added `/usr/local/bin/rtspAccount`. Run as root, it shows the stored RTSP id and password. It only reads, and it
+  refuses other users. Use it wherever `rtspPW:` in the log was used before.
+- **vsd.** `vsd-operate.service` no longer sends standard output to the journal. vsd prints whole requests and configuration replies
+  there, and the stored and new passwords when one is changed, so every password change left them in the journal. Request contents and
+  connection messages leave the journal as well. So do most of vsd's own failure messages (wrong current password, failed password
+  change, unreadable configuration file, lock failure, malformed request), because they also go to standard output: no error in the
+  journal does not mean that nothing failed. Standard error (update results, shell errors) and the `local0.log` lines are unchanged.
+  The vsd executable is unchanged. The setting takes effect after the reboot that follows the install.
+- **What remains.** Passwords in logs that are already stored are not removed. If a new password holds a shell special character such as
+  `;`, part of it can still appear in a shell error message. `PIMCAM`, which is not the default app, has no source here and is unchanged:
+  it still has a log line that holds the password.
+- **Tests.** `test/vsd/vsd_unit_policy_test.sh` also checks the two output settings. Not checked on a board yet.
+
 ## Unreleased (2026-12-24)
 
 ### 1.0.0.17 — A channel that lost only its video gets a driver reload at once, without app restarts first (issue #336)

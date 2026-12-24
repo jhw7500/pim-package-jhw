@@ -15,6 +15,13 @@ Type=simple
 User=root
 WorkingDirectory=/root
 ExecStart=vsd
+# vsd prints whole requests and config replies on stdout, and the stored and new
+# RTSP passwords when one is changed.  Keep them out of the journal.  Most of
+# vsd's own failure messages go to stdout as well and are dropped with them.
+# stderr (update results, shell errors) still reaches the journal, and syslog
+# lines still reach local0.log.
+StandardOutput=null
+StandardError=journal
 Restart=on-failure
 RestartSec=3s
 
