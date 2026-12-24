@@ -1,7 +1,7 @@
 # Camera health contract v1
 
 > 상태: Phase 0 초안. 보드 fault injection 결과가 들어오기 전까지 자동 복구에는 사용하지 않는다.
-> 예외는 §6 의 하나뿐이다.
+> 예외는 §6 의 둘뿐이다.
 
 ## 1. 물리 경계
 
@@ -99,14 +99,31 @@ dual-wide에서 한쪽 link가 끊기면 origin link를 보존하되 pair downst
   사다리의 순서와 상한은 그대로다. 판정과 복구는 legacy 사다리가 계속 소유한다. boot ID·TTL 검사는
   하지 않고, 지금 떠 있는 pid 와 맞는지만 본다. `/run` 은 부팅마다 비워지고, 실행이 바뀌면 pid 도
   바뀌기 때문이다. producer 의 `reason_detail` 접두나 `scope.id` 형식을 바꾸면 이 소비자도 함께 고친다.
-- 기록 전용 읽기(pim-package-jhw#192): legacy 사다리(`chk_cam_operate.sh` 의 `ladder_isp_evidence_log`)는
+- 예외(pim-package-jhw#336): 같은 사다리의 `file_check_unlocked_floor` 는 드라이버의 `health_raw` 를 읽어 자기
+  단계만 앞당긴다. ISP 는 프레임을 내는데 시리얼라이저의 영상이 디시리얼라이저에 오지 않는 채널을 찾는다.
+  조건은 다음과 같다. 앞의 네 가지는 1초 간격으로 읽은 두 값이 모두 맞아야 한다.
+  - `schema` 가 1 이고, `busy` 가 아니고, `streaming` 이 true 다.
+  - 그 채널의 `enabled` 와 `link.up` 이 true 다.
+  - 그 채널의 `isp.hinf_count` 가 숫자다. 두 값이 서로 다르다.
+  - 그 채널의 `video_lock.status` 가 `UNLOCKED` 다.
+  - 그 채널이 이번 파일검사에서 빠진 채널이다.
+  - 사다리가 아직 gstapp_restart 구간에 있다.
+
+  이 조건이 모두 맞으면 module_reload 단계로 올린다. 앱을 다시 시작해도 드라이버는 이미 초기화된 카메라를 그대로
+  쓰므로 꺼진 영상 송출이 돌아오지 않기 때문이다. 새 action 은 없고 사다리의 순서와 상한도 그대로다. 하나라도
+  맞지 않거나, 읽지 못하거나, 드라이버가 `video_lock` 을 주지 않으면 예전 그대로 간다. 스트리밍 전에는 정상이어도
+  `UNLOCKED` 일 수 있으므로 `video_lock` 만으로 판정하지 않는다. 시작 마커 사다리에는 넣지 않았다. 기동 구간에서
+  오판하지 않는지 재지 않았다. 최종 경로 정체 사다리에는 다른 두 사다리보다 늦게 걸리므로 넣지 않았다.
+- 기록용 읽기(pim-package-jhw#192): legacy 사다리(`chk_cam_operate.sh` 의 `ladder_isp_evidence_log`)는
   복구 요청을 고르기 직전에 드라이버의 `health_raw` 를 1초 간격으로 두 번 읽어 채널별 `hinf_count` 가
-  움직였는지를 로그에 남긴다. 판정과 복구에는 쓰지 않는다. `schema` 가 1 이 아니거나 `busy` 이면 값을 쓰지
+  움직였는지를 로그에 남긴다. 이 로그 줄은 판정과 복구에 쓰지 않는다. 바로 위의 예외(#336)는 새로 읽지 않고 이
+  두 읽기를 함께 쓴다. `schema` 가 1 이 아니거나 `busy` 이면 값을 쓰지
   않는다. 드라이버는 `hinf_progress` 의 기준을 모든 독자가 함께 쓰므로(max9296 `docs/health-raw-v1.md`), 이
   읽기가 있는 순간에는 `max9296_health_export.py` 의 한 표본이 그 기준을 넘겨받을 수 있다. 이 소비자는
   `hinf_progress` 를 쓰지 않고 자기가 읽은 두 값만 견준다. `health_raw` 의 `channels[].isp.hinf_count`,
   `enabled`, `link.up`, `streaming`, `busy` 형식을 바꾸면 이 소비자도 함께 고친다. 켠 채널(`enabled` 가 true)에
-  `video_lock.status` 가 있으면 그 문자열도 함께 적는다(max9296#139). 없거나 문자열이 아니면 적지 않는다.
+  `video_lock.status` 가 있으면 그 문자열도 함께 적는다(max9296#139). 없거나 문자열이 아니면 적지 않는다. 그 값의
+  이름(`UNLOCKED`)이나 뜻을 바꾸면 위의 예외도 함께 고친다.
 - storage/recording code는 camera module/hard reset을 유발할 수 없다.
 - `AMBIGUOUS_*`, `PRODUCER_STALE`, `CONFIG_DIVERGED`만으로 destructive recovery를
   실행할 수 없다.

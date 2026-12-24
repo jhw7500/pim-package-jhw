@@ -262,13 +262,18 @@ file_check_partial_floor() {
 # 어느 ISP 가 멈췄는지, ISP 쪽 문제인지(카운터 정지) 그 뒤 단계의 문제인지(카운터 진행)는 복구가 끝나면 알 수 없다.
 # 드라이버의 health_raw 를 ISP_EVIDENCE_GAP_SEC 간격으로 두 번 읽어 hinf_count 를 견준다. 드라이버가 주는
 # hinf_progress 는 모든 독자가 함께 쓰는 직전 읽기와 견준 값이라 쓰지 않는다. health_raw 읽기는 잠금을 기다리지
-# 않고 레지스터를 쓰지 않는다(max9296 docs/health-raw-v1.md). 기록 전용이다 - 판정과 요청은 바꾸지 않고, 읽지
+# 않고 레지스터를 쓰지 않는다(max9296 docs/health-raw-v1.md). 이 함수는 판정과 요청을 바꾸지 않고, 읽지
 # 못해도 사다리는 그대로 간다. 채널 표기: ok(전>후) 진행, STALL(전>후) 정지, off 끈 채널, link-down, isp-<상태>
 # (카운터를 못 읽음). 장치 단위: unreadable, schema?, busy(드라이버가 다른 일을 하는 중). $1=요청 사유
 # 드라이버가 video_lock 을 주면 켠 채널에 ,video=<상태> 를 붙인다(max9296#139). 두 읽기의 값이 다르면 전>후 로 적는다.
+# 같은 두 읽기에서 ISP 는 프레임을 내는데 영상이 디시리얼라이저에 오지 않는 채널을 isp_evidence_no_video 에
+# 남긴다(#336, 예: "ch3"). 두 읽기 모두 스트리밍 중이고, 채널이 켜져 있고, 링크가 올라와 있고, video_lock 이
+# UNLOCKED 이며, 그 사이에 카운터가 움직인 채널만이다. 스트리밍 전에는 정상이어도 UNLOCKED 일 수 있고, 로그 표기는
+# 둘째 읽기의 스트리밍만 보므로 로그 줄에서 다시 뽑지 않는다. 쓰는 곳은 file_check_unlocked_floor 하나다.
 SYSFS_HEALTH_I2C2="/sys/bus/i2c/devices/2-0048/health_raw"
 SYSFS_HEALTH_I2C1="/sys/bus/i2c/devices/1-0048/health_raw"
 ISP_EVIDENCE_GAP_SEC=1
+isp_evidence_no_video=""
 ISP_EVIDENCE_FILTER='
 def parse($s): try ($s | fromjson) catch null;
 def lock($c): $c.video_lock.status? // "" | if type == "string" then . else "" end;
@@ -290,9 +295,20 @@ def dev($p; $q):
      ] | join(" ")) as $chs
     | (if $chs == "" then "no-channels" else $chs end) + (if $q.streaming != true then " not-streaming" else "" end)
   end;
-[ dev(parse($a1); parse($a2)), dev(parse($b1); parse($b2)) ] | join(" | ")'
+def ready: type == "object" and .schema == 1 and .busy != true and .streaming == true;
+def no_video: .enabled == true and .link.up == true and (.isp.hinf_count | type) == "number" and lock(.) == "UNLOCKED";
+def lost($p; $q):
+  if ($p | ready) and ($q | ready) then
+    $q.channels[]? as $c
+    | ([ $p.channels[]? | select(.channel == $c.channel) ] | first) as $o
+    | select(($o | no_video) and ($c | no_video) and $o.isp.hinf_count != $c.isp.hinf_count)
+    | "ch\($c.channel)"
+  else empty end;
+([ dev(parse($a1); parse($a2)), dev(parse($b1); parse($b2)) ] | join(" | ")),
+([ lost(parse($a1); parse($a2))?, lost(parse($b1); parse($b2))? ] | join(" "))'
 ladder_isp_evidence_log() {
     local a1 b1 a2="" b2="" out=""
+    isp_evidence_no_video=""
     a1=$(timeout 2 cat "$SYSFS_HEALTH_I2C2" 2>/dev/null)
     b1=$(timeout 2 cat "$SYSFS_HEALTH_I2C1" 2>/dev/null)
     if [ -n "$a1" ] || [ -n "$b1" ]; then
@@ -300,8 +316,30 @@ ladder_isp_evidence_log() {
         a2=$(timeout 2 cat "$SYSFS_HEALTH_I2C2" 2>/dev/null)
         b2=$(timeout 2 cat "$SYSFS_HEALTH_I2C1" 2>/dev/null)
         out=$(jq -rn --arg a1 "$a1" --arg a2 "$a2" --arg b1 "$b1" --arg b2 "$b2" "$ISP_EVIDENCE_FILTER" 2>/dev/null) || out=""
+        # 둘째 줄이 채널 목록이다. 목록이 비면 명령 치환이 끝의 줄바꿈을 지워 첫 줄만 남는다.
+        case "$out" in *$'\n'*) isp_evidence_no_video=${out#*$'\n'}; out=${out%%$'\n'*} ;; esac
     fi
     logger -p local0.error "[$KEY][$tag:$LINENO] isp evidence before $1 request: ${out:-unavailable}"
+    return 0
+}
+
+# 파일검사 사다리에서 근거 로그와 file_check_partial_floor 다음에 부른다(#336). ISP 는 프레임을 내는데 시리얼라이저의
+# 영상이 오지 않는 채널(isp_evidence_no_video)이 이번에 빠진 채널과 겹치면 retry_total 을 module_reload 단계
+# 하한(3)으로 올린다. 앱을 다시 시작해도 드라이버는 이미 초기화된 카메라를 그대로 쓰므로 꺼진 송출이 남는다
+# (2026-12-24 보드: 녹화 중 ch1·ch3 의 송출을 한 번씩 껐을 때 재시작 2회로 돌아오지 않고 module_reload 에서 돌아왔다).
+# file_check_partial_floor 와 같이 gstapp_restart 구간(≤2)에서만 올리므로 그 뒤의 순서와 한도는 그대로다. 재적재로도
+# 돌아오지 않으면 하드 리셋과 재부팅이 두 번 이른 실패에서 나온다. 시작 마커와 최종 경로 정체 사다리에는 넣지 않았다
+# (docs/camera-health/health-contract-v1.md §6). $@=이번 검사에서 빠진 채널(ch0..ch3)
+file_check_unlocked_floor() {
+    local ch m hit=()
+    [ "$retry_total" -le 2 ] || return 1
+    for ch in $isp_evidence_no_video; do
+        for m in "$@"; do [ "$ch" = "$m" ] && hit+=("$ch"); done
+    done
+    [ "${#hit[@]}" -gt 0 ] || return 1
+    retry=$((3 - retry_boot))
+    retry_total=3
+    logger -p local0.error "[$KEY][$tag:$LINENO] skip gstapp_restart: $(IFS=,; echo "${hit[*]}") has ISP frames but no video at the deserializer (video_lock UNLOCKED in both reads), which gstapp_restart does not clear (retry=$retry boot=$retry_boot total=$retry_total)"
     return 0
 }
 
@@ -2111,6 +2149,7 @@ do
                     ((retry++))
                     retry_total=$(($retry+$retry_boot))
                     file_check_partial_floor "${missing_chs[@]}"
+                    file_check_unlocked_floor "${missing_chs[@]}"
                     # 단계표는 시작 마커 사다리와 같다(재시작 2, 재적재 3, 하드 리셋 4, 5 부터 포기). 두 사다리는
                     # retry_total 을 함께 쓰므로, 표가 같아야 실패가 섞여도 같은 횟수에서 같은 요청이 나간다(#192).
                     if [ "$retry_total" -le 2 ]; then

@@ -1,5 +1,32 @@
 # PIM Package Release Notes
 
+## Next version (not numbered yet)
+
+Added after 1.0.0.16. The package version is not raised yet (`DEBIAN/control` says 1.0.0.16).
+
+- **Recovery order (#336).** When a channel's recording is missing, its ISP still puts out frames, and no video arrives at the
+  deserializer, the file check ladder skips the two `gstapp_restart` steps and requests `module_reload` on the first failure. An app
+  restart cannot clear this state, because the driver reuses the camera that is already initialised. On a development board with
+  1.0.0.16, with the video output of one channel switched off while recording, two restarts did not bring it back and the third
+  step, `module_reload`, did (145 s for ch3, 138 s for ch1).
+  - It applies only when two reads of the driver's `health_raw`, one second apart, both show the device streaming and the channel's
+    `video_lock` as `UNLOCKED`, and the frame counter moved between them. Other values, a failed read, and drivers without
+    `video_lock` behave as before.
+  - The log gets one line: `skip gstapp_restart: ch3 has ISP frames but no video at the deserializer …`.
+  - The steps and limits after `module_reload` are unchanged. If the reload does not clear the fault, the reboot request comes on the
+    third failure instead of the fifth.
+  - The start marker and final path ladders are unchanged.
+- **Board check (2026-12-24).** Only the monitor script was replaced, and each case was measured once on the same board in the same way.
+  - The first request was `module_reload`. Both channels recorded again 83 s after the cut for ch3 (145 s before) and 76 s for ch1
+    (138 s before). The channel that was fine lost 45 s and 42 s of recording (106 s and 104 s before).
+  - A normal start after one reboot made no recovery request.
+  - On another development board, with two channels on each link, only ch3 was switched off. The recordings of ch2 and ch3 both went
+    missing, and the first request was `module_reload` because ch3 was `UNLOCKED`. The video of ch3 came back, but the camera of ch2
+    failed to initialise during that reload, so the recovery went on to a hard reset and a reboot. The recovery time of this setup was
+    therefore not measured. Camera initialisation often failed on this board before the test too (557 of 1,192 per-link attempts in
+    its logs from 2026-11-29 to 12-23). Whether the test contributed to this failure was not checked.
+- **Tests.** Added `test/cam_link/unlocked_floor_test.sh`.
+
 ## Unreleased (2026-12-23)
 
 ### 1.0.0.16 — Recordings no longer overwritten at their start, SD card cleanup of recordings only, video state in the recovery log (issue #322, gstApp#94, max9296#139)
