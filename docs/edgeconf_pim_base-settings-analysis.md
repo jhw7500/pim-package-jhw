@@ -115,12 +115,13 @@
 │ fps                  │ 정수 (예: 15)     │ 프레임 레이트                                      │
 │ recording_time       │ 분 (1~)           │ 한 녹화 세그먼트 길이                              │
 │ event_auto_remove    │ true/false        │ 디스크 한계 초과 시 오래된 이벤트 자동 삭제        │
-│ event_storage_size   │ % (예: 10)        │ 마운트 디스크 크기 대비 이벤트 영역 비율           │
+│ event_storage_size   │ % (예: 10)        │ 마운트 디스크 크기 대비 이벤트 영역 비율.          │
+│                      │                   │ 이벤트 녹화의 크기만 더해 잰다                     │
 │ vhl_name             │ 문자열            │ 장비 식별자                                        │
 │ floor / line         │ 문자열            │ 설치 위치 메타                                     │
 │ id                   │ 문자열            │ RTSP 서버 인증 ID (예: "user")                     │
 │ app                  │ "gstApp"          │ 카메라 앱 (현재 gstApp만 사용)                     │
-│ muxer                │ "mp4" / "mkv"     │ 출력 컨테이너                                      │
+│ muxer                │ "mp4" / "ts"      │ 출력 컨테이너                                      │
 │ enc                  │ "h265" / "h264"   │ 인코더 코덱. 기본 "h265". 녹화 파일과 RTSP 에      │
 │                      │                   │ 함께 적용되고 채널별로 나눌 수 없음                │
 │ tmp_path             │ 경로              │ 임시 녹화 경로 (예: "/dev/shm")                    │
