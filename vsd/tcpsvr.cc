@@ -5,6 +5,7 @@
 #include <fstream>
 #include <string.h>
 #include <errno.h>
+#include <signal.h>
 #include <unistd.h>
 //#include <sys/socket.h>
 //#include <sys/un.h>
@@ -186,6 +187,8 @@ static int cmd_set_config(const Json::Value& data, std::string& ans) {
         if(n == std::string::npos) {
             return PIMERR_FILE_NOT_FOUND;
         }
+    } else {
+        return PIMERR_FILE_NOT_FOUND;
     }
 
     while(retry--) {
@@ -197,9 +200,12 @@ static int cmd_set_config(const Json::Value& data, std::string& ans) {
             {
                 std::ifstream ifs(json_file);
                 Json::Reader reader;
-                if(reader.parse(ifs, config, false)==false) {
-                    std::cout << "Parsing ERROR" << json_file << std::endl;
-                    reader.parse("{}", config, false);
+                if(reader.parse(ifs, config, false)==false || !config.isObject()) {
+                    // 빈 설정에 요청 값만 더해 덮어쓰면 남은 설정을 모두 잃는다. 그대로 두고 실패를 알린다.
+                    std::cerr << "Parsing ERROR" << json_file << std::endl;
+                    close(file_desc);
+                    unlink(EDGECONF_LOCK);
+                    return PIMERR_READ_FAIL;
                 }
                 ifs.close();
             }
@@ -219,6 +225,10 @@ static int cmd_set_config(const Json::Value& data, std::string& ans) {
                         
                         ofs << styledWriter.write(config);
                         ofs.close();
+                        if(!ofs) {
+                            std::cerr << "File Write Fail" << std::endl;
+                            ret = PIMERR_WRITE_FAIL;
+                        }
                     }
             }
 
@@ -227,8 +237,8 @@ static int cmd_set_config(const Json::Value& data, std::string& ans) {
             break;
         }
     }
-    if(retry==0) {
-        std::cout << "File Write Fail" << std::endl;
+    if(retry<0) {   // 잠금을 끝내 얻지 못했다. 0 은 마지막 시도에서 얻은 것이다.
+        std::cerr << "File Write Fail" << std::endl;
         return PIMERR_WRITE_FAIL;
     }
 
@@ -243,11 +253,29 @@ static int cmd_set_config(const Json::Value& data, std::string& ans) {
 }
 
 #if 1 /* Pointimage : Added by youstar02 start: 2022/09/18 */
+// libpiencrypt 는 1009자 이상에서 죽는다. 제어 문자는 chpasswd 의 다른 줄이나 로그 줄이 될 수 있다.
+static bool acceptable_password(const std::string& passwd) {
+    if (passwd.empty() || passwd.size() > 255) return false;
+    for (unsigned char ch : passwd)
+        if (ch < 0x20 || ch == 0x7f) return false;
+    return true;
+}
+
+// 비밀번호를 셸 명령에 넣지 않고 chpasswd 의 표준 입력으로만 넘긴다.
+static void set_account_password(const std::string& passwd) {
+    FILE* pipe = popen("chpasswd", "w");
+    // chpasswd 가 먼저 끝났으면 쓸 때 SIGPIPE 로 vsd 가 죽는다. systemd 는 그 종료를 다시 시작하지 않는다.
+    void (*old_handler)(int) = signal(SIGPIPE, SIG_IGN);
+    if (pipe) fprintf(pipe, "user:%s\n", passwd.c_str());
+    if (!pipe || pclose(pipe) != 0)
+        std::cerr << "failed to change the account passwd" << std::endl;
+    signal(SIGPIPE, old_handler);
+    sync();
+}
+
 static int cmd_set_password(const Json::Value& data, std::string& ans) {
     UNUSED(ans);
     int ret = PIMERR_NOERR, retry = 5;
-
-	char cmd[1024] = { 0, };
 
 	std::string cur_passwd, new_passwd;
     std::string passwd_file = "";    
@@ -286,6 +314,12 @@ static int cmd_set_password(const Json::Value& data, std::string& ans) {
 			}
 
 			new_passwd = data["new_pw"].asString();
+			if(!acceptable_password(new_passwd))
+			{
+				std::cerr << "refused the new passwd" << std::endl;
+				ret = PIMERR_INVALID_PACKET;
+				goto err;
+			}
 			printf("get pw : %s(%d), cur pw : %s(%d), new pw : %s(%d)\n", 
 					passwd, strlen(passwd), (char *)cur_passwd.c_str(), strlen((char *)cur_passwd.c_str()), (char *)new_passwd.c_str(), strlen((char *)new_passwd.c_str())  );
 			ret = encrypt_change_passwd((char *)passwd_file.c_str(), (char *)cur_passwd.c_str(), (char *)new_passwd.c_str());
@@ -302,18 +336,13 @@ err:
             break;
         }
     }
-    if(retry==0) {
-        std::cout << "File Write Fail" << std::endl;
+    if(retry<0) {   // 잠금을 끝내 얻지 못했다. 0 은 마지막 시도에서 얻은 것이다.
+        std::cerr << "File Write Fail" << std::endl;
         return PIMERR_WRITE_FAIL;
     }
 
 	if(ret == 0)
-	{
-		//sprintf(cmd, "echo %s:%s | chpasswd", "semes", (char *)new_passwd.c_str());
-        sprintf(cmd, "echo %s:%s | chpasswd", "user", (char *)new_passwd.c_str());
-		system(cmd);
-		sync();
-	}
+		set_account_password(new_passwd);
 
     return ret;
 }
@@ -322,7 +351,6 @@ static int cmd_init_password(const Json::Value& data, std::string& ans) {
     UNUSED(ans);
     int ret = PIMERR_NOERR, retry = 5;
 
-	char cmd[1024] = { 0, };
 	std::string cur_passwd, new_passwd;
 
     std::string passwd_file = "";    
@@ -366,18 +394,13 @@ err:
             break;
         }
     }
-    if(retry==0) {
-        std::cout << "File Write Fail" << std::endl;
+    if(retry<0) {   // 잠금을 끝내 얻지 못했다. 0 은 마지막 시도에서 얻은 것이다.
+        std::cerr << "File Write Fail" << std::endl;
         return PIMERR_WRITE_FAIL;
     }
 
 	if(ret == 0)
-	{
-		//sprintf(cmd, "echo %s:%s | chpasswd", "semes", "semes");
-        sprintf(cmd, "echo %s:%s | chpasswd", "user", "user");
-		system(cmd);
-		sync();
-	}
+		set_account_password("user");
 
     return ret;
 }

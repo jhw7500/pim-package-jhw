@@ -1,6 +1,6 @@
 # PIM Package Release Notes
 
-## Next version (not numbered yet) — RTSP password kept out of the logs, `rtspAccount` command (issue #339)
+## Next version (not numbered yet) — RTSP password kept out of the logs, vsd replies match what was saved (issues #339, #341)
 
 Added after 1.0.0.17. The package version is not raised yet (`DEBIAN/control` says 1.0.0.17).
 
@@ -11,14 +11,30 @@ Added after 1.0.0.17. The package version is not raised yet (`DEBIAN/control` sa
   refuses other users. Use it wherever `rtspPW:` in the log was used before.
 - **vsd.** `vsd-operate.service` no longer sends standard output to the journal. vsd prints whole requests and configuration replies
   there, and the stored and new passwords when one is changed, so every password change left them in the journal. Request contents and
-  connection messages leave the journal as well. So do most of vsd's own failure messages (wrong current password, failed password
-  change, unreadable configuration file, lock failure, malformed request), because they also go to standard output: no error in the
-  journal does not mean that nothing failed. Standard error (update results, shell errors) and the `local0.log` lines are unchanged.
-  The vsd executable is unchanged. The setting takes effect after the reboot that follows the install.
-- **What remains.** Passwords in logs that are already stored are not removed. If a new password holds a shell special character such as
-  `;`, part of it can still appear in a shell error message. `PIMCAM`, which is not the default app, has no source here and is unchanged:
-  it still has a log line that holds the password.
-- **Tests.** `test/vsd/vsd_unit_policy_test.sh` also checks the two output settings. Not checked on a board yet.
+  connection messages leave the journal as well. So do most of vsd's own failure messages (wrong current password, a password file that
+  could not be changed, a failed configuration read request, malformed request), because they also go to standard output: no error in
+  the journal does not mean that nothing failed. Standard error and the `local0.log` lines still arrive. Standard error carries update
+  results, shell errors and the save failures below (lock failure, a configuration file that could not be parsed or written, a refused
+  password, an account password that could not be changed). The setting takes effect after the reboot that follows the install.
+- **vsd password change (#341).** The new password is no longer put into a shell command. It goes to `chpasswd` on standard input. Before, the
+  text after a character such as `;`, `$( )` or `|` ran as a root command, and quotes or repeated spaces gave the `user` account a
+  different password. An empty password, one with a control character, and one longer than 255 bytes are not stored and get `RET 6`.
+- **vsd save replies (#341).** vsd no longer answers success (`RET 0`) when it did not save. The setting program can now show a failure where it
+  used to show success.
+  - When another task holds the lock through all five tries, the reply is `RET 4` (`SET_CONFIG`, `SET_PASSWORD`, `INIT_PASSWORD`).
+    Before, `SET_CONFIG` and `SET_PASSWORD` saved nothing, `INIT_PASSWORD` changed only the `user` account, and all three answered
+    success. A request that got the lock on the last try, and did save, was answered as a failure.
+  - When the configuration file cannot be parsed, it is left as it is and the reply is `RET 5`. Before, only the values in the request
+    were kept and every other setting was lost.
+  - The reply is `RET 3` when there is no configuration file and `RET 4` when writing it fails. A failed write does not keep the old
+    contents of the file.
+  - When the RTSP password was changed but the `user` account password could not be, the reply is still success and the failure goes to
+    the journal.
+- **What remains.** Passwords in logs that are already stored are not removed. `PIMCAM`, which is not the default app, and `streamApp`,
+  which the packaged start script does not run, are unchanged: they still have a log line that holds the password.
+- **Tests.** `test/vsd/vsd_unit_policy_test.sh` also checks the two output settings. The new `test/vsd/save_reply_test.sh` checks the
+  replies and passwords above in an isolated container with the real `chpasswd` and the installed `libpiencrypt`. Run it locally: CI does
+  not build vsd. Not checked on a board yet.
 
 ## Unreleased (2026-12-24)
 
