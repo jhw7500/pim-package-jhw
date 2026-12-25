@@ -464,8 +464,20 @@ class Tests:
                     return FakeProcess(events)
 
                 def fake_run(
-                    command: list[str], **_kwargs: object
+                    command: list[str] | str, **_kwargs: object
                 ) -> SimpleNamespace:
+                    if isinstance(command, str) and command.startswith("logger "):
+                        return SimpleNamespace(returncode=0, stdout="", stderr="")
+                    if command in (
+                        ["systemctl", "start", "sd-mount"],
+                        ["systemctl", "start", "cam-operate"],
+                    ):
+                        # The recovery steps go through step(); a direct start is
+                        # the clean-up bringing back what the recovery stopped.
+                        events.append(("restore", command[2]))
+                        if command[2] == "cam-operate":
+                            state["camera_active"] = True
+                        return SimpleNamespace(returncode=0, stdout="", stderr="")
                     if command == ["systemctl", "is-active", "sd-mount"]:
                         if readiness == "service-failed":
                             state["mount_service_active"] = False
@@ -477,6 +489,9 @@ class Tests:
                             stderr="",
                         )
                     if command == ["systemctl", "is-active", "cam-operate"]:
+                        if not events:
+                            events.append(("camera-before", bool(state["camera_active"])))
+                            return SimpleNamespace(returncode=0, stdout="active\n", stderr="")
                         state["camera_polls"] = int(state["camera_polls"]) + 1
                         if readiness == "ready" and state["camera_polls"] >= 3:
                             state["mounted"] = True
@@ -536,6 +551,7 @@ class Tests:
                     and not requests
                     and stop_event in events
                     and not any(event[0] == "raw-unmount" for event in events)
+                    and not any(event[0] == "restore" for event in events)
                     and ("recovery-flag",) in events
                     and start_event in events
                     and events.index(stop_event) < events.index(fsck_event)
@@ -572,8 +588,11 @@ class Tests:
                     result is False
                     and not mount_flag.exists()
                     and any(event[0] == "poll-camera" for event in events)
+                    and [event[1] for event in events if event[0] == "restore"]
+                    == ["cam-operate"]
                     and not any(event[0] == "request" for event in events),
-                    "bounded not-ready timeout fails with zero camera recovery requests",
+                    "bounded not-ready timeout fails with zero camera recovery requests"
+                    " and starts cam-operate again",
                 )
 
                 result, events, _state, _mount_flag, _recovery_flag = run_case(
@@ -584,8 +603,11 @@ class Tests:
                 self.check(
                     result is False
                     and ("poll-mount-service", False) in events
+                    and [event[1] for event in events if event[0] == "restore"]
+                    == ["sd-mount", "cam-operate"]
                     and not any(event[0] == "request" for event in events),
-                    "failed mount service aborts readiness with zero camera recovery requests",
+                    "failed mount service aborts readiness with zero camera recovery requests"
+                    " and starts both services again",
                 )
 
                 result, events, _state, mount_flag, _recovery_flag = run_case(
@@ -612,7 +634,11 @@ class Tests:
                 )
                 self.check(
                     result is False
-                    and events
+                    and [
+                        event
+                        for event in events
+                        if event[0] not in ("camera-before", "poll-mount-service", "poll-camera")
+                    ]
                     == [
                         (
                             "step",

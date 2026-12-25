@@ -271,6 +271,18 @@ guardian은 `guardian_bits`를 만들고, 아래 조건일 때만 복구 요청 
 
 연속 카운트(`error_count`)가 4회(>3)일 때 `/tmp/recover_req_init_cam` 생성 요청.
 
+### SD 복구 질문
+
+`--recovery` 로 띄웠고 카드가 꽂혀 있는데 읽기 전용이거나 마운트되지 않았으면 파일시스템 검사를 할지 묻는다. 카드가 없으면 묻지
+않는다.
+
+- `y` 로 답하면 `sd-mount` 와 `cam-operate` 가 멈추므로 복구가 끝날 때까지 녹화가 끊긴다. 검사가 끝난 뒤에도 카드가 쓰기 가능으로
+  돌아오지 않으면 최대 120초를 더 기다린다.
+- 복구가 실패하거나 Ctrl-C, 접속 끊김으로 중단돼도 `sd-mount` 와, 복구 전에 켜져 있던 `cam-operate` 를 다시 켠다. 결과는 로그의
+  `SD recovery left <서비스> stopped; start rc=<값>` 에서 본다. `rc` 가 0 이 아니면 `systemctl start <서비스>` 를 직접 실행한다.
+- guardian 을 `kill -9` 로 끝냈으면 두 서비스가 멈춘 채 남는다. `pgrep -a fsck` 로 검사가 남아 있지 않은지 먼저 보고,
+  `systemctl start sd-mount cam-operate` 를 직접 실행한다.
+
 ---
 
 ## 8) 대표 장애 시나리오

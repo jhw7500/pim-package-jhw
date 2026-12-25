@@ -2,6 +2,23 @@
 
 ## Unreleased (2026-12-24)
 
+### Next version (number not set) — the camera service comes back after a failed or interrupted SD recovery (issue #345)
+
+Changed after 1.0.0.18. The package version is not raised yet (`DEBIAN/control` says 1.0.0.18).
+
+- **SD recovery in `pim_guardian.py --recovery` (#345).** Answering `y` stops `sd-mount`, which also stops `cam-operate`. Before,
+  `cam-operate` came back only when the card was writable again. After a failed check, a failed mount or a timeout, recording stayed
+  off. After Ctrl-C or a lost connection, `sd-mount` stayed off too.
+  - However the recovery ends, `sd-mount` is now started again, and so is `cam-operate` if it was on before the recovery. The log gets a
+    line such as `SD recovery left cam-operate stopped; start rc=0`.
+  - A `cam-operate` that was off before stays off when the recovery fails. When it succeeds, the mount script starts it, as before.
+  - An interrupted recovery ends the running filesystem check first, so that the card is not mounted while it is being checked.
+  - With no card in the slot, the question is not asked.
+  - The order and the output of a recovery that succeeds are the same.
+- **Still open.** `kill -9` leaves the services stopped, and the filesystem check may still be running. The "SD 복구 질문" part of
+  `docs/pim-guardian-runbook.md` says what to do then.
+- **Tests.** Added `test/camera_health/pim_guardian_sd_recovery_test.py`, which uses a fake `systemctl` and `fsck`.
+
 ### 1.0.0.18 — RTSP password kept out of the logs, vsd replies match what was saved (issues #339, #341)
 
 - Package version is `1.0.0.18`. `dpkg --compare-versions 1.0.0.18 gt 1.0.0.17` is true.
