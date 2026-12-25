@@ -1,5 +1,5 @@
 Package: pim-mp
-Version: 1.0.0.18
+Version: 1.0.0.19
 Replaces: cis
 Breaks: cis
 Section: test
@@ -99,3 +99,4 @@ Description: PIM application
 1.0.0.16 : gstApp a62fbf7 fixes three rare cases in which the file of a minute was opened twice and the start of that recording was overwritten (seconds, up to about 30 s right after a start); the ORD cleanup of the SD card counts and deletes only files with a recording name; max9296 a7a6fc4 reports a video lock state per channel, and the log line before a camera recovery request shows it
 1.0.0.17 : when the recording of a channel is missing and its ISP still puts out frames but no video arrives at the deserializer, the camera recovery requests a driver reload at once instead of restarting gstApp twice first; no other change from 1.0.0.16
 1.0.0.18 : gstApp e7069cb no longer writes the RTSP password to its log and no longer reads past its buffer when the password file is damaged; new command rtspAccount shows the stored RTSP id and password to root; the standard output of vsd, which holds requests and passwords, no longer goes to the journal; vsd passes a new password to chpasswd without a shell and refuses an empty password, one with control characters and one longer than 255 bytes; vsd no longer answers success when it did not save the configuration or the password
+1.0.0.19 : max9296 00212b5 sends a firmware chunk again when its transfer is interrupted while a camera starts and checks that each camera got the whole firmware; pim_guardian --recovery starts the camera service again after an SD recovery that fails or is interrupted; vsd changes a password only after it is stored completely, answers with the real result, refuses a new password with a period, and INIT_PASSWORD also repairs an unreadable password file
