@@ -133,6 +133,54 @@ def syslog(level: str, msg: str) -> None:
     _ = subprocess.run(cmd, shell=True)
 
 
+class _StopSignals:
+    """SD 복구를 끊는 신호를 한 번만 예외로 바꾼다 (이슈 #345).
+
+    터미널이 닫히면 HUP 이 두 번 오기도 하고, 기다리다 Ctrl-C 를 더 누르기도 한다. 둘째 신호까지 예외가 되면
+    뒷정리가 중간에 끊긴다.
+    """
+
+    SIGNALS = (signal.SIGINT, signal.SIGHUP, signal.SIGTERM, signal.SIGQUIT)
+
+    def __init__(self) -> None:
+        self._first: Optional[int] = None
+        self._held = False
+        self._saved: Dict[int, object] = {}
+
+    def install(self) -> None:
+        for s in self.SIGNALS:
+            old = signal.getsignal(s)
+            # nohup 처럼 호출한 쪽이 무시하게 한 신호는 그대로 둔다.
+            if old in (signal.SIG_DFL, signal.default_int_handler):
+                self._saved[s] = old
+                _ = signal.signal(s, self._on_signal)
+
+    def remove(self) -> None:
+        for s, old in self._saved.items():
+            _ = signal.signal(s, old)  # type: ignore[arg-type]
+
+    def _on_signal(self, signum: int, _frame: object) -> None:
+        if self._first is None:
+            self._first = signum
+            if not self._held:
+                self.check()
+
+    def check(self) -> None:
+        """이미 온 신호가 있으면 여기서 끊는다."""
+        if self._first == signal.SIGINT:
+            raise KeyboardInterrupt
+        if self._first is not None:
+            raise SystemExit(128 + self._first)
+
+    def hold(self) -> None:
+        """release 까지는 신호를 적어 두기만 한다."""
+        self._held = True
+
+    def release(self) -> None:
+        self._held = False
+        self.check()
+
+
 def select_guardian_camera_action(
     guardian_bits: int,
 ) -> Optional[Tuple[str, str]]:
@@ -412,30 +460,27 @@ class PIMHealthGuardian:
         sd-mount 를 멈추면 cam-operate 도 멈춘다. 마운트 스크립트는 쓰기 가능으로 마운트했을 때만
         cam-operate 를 켜므로, 그 밖의 경우는 여기서 켠다.
         """
-        camera_was_on = self._service_state(CAM_SERVICE) in ("active", "activating")
-
-        def leave(signum: int, _frame: object) -> None:
-            raise SystemExit(128 + signum)
-
-        # nohup 처럼 호출한 쪽이 무시하게 한 신호는 그대로 둔다.
-        handled = [
-            s
-            for s in (signal.SIGHUP, signal.SIGTERM)
-            if signal.getsignal(s) == signal.SIG_DFL
-        ]
-        for s in handled:
-            _ = signal.signal(s, leave)
+        # 상태를 읽지 못했으면 켜져 있던 것으로 본다. sd_mount_stop.sh 도 그렇게 보고 멈춘다.
+        camera_was_on = self._service_state(CAM_SERVICE) not in (
+            "inactive",
+            "failed",
+            "deactivating",
+        )
+        stop = _StopSignals()
         try:
-            return self._run_sd_recovery()
+            stop.install()
+            try:
+                return self._run_sd_recovery(stop)
+            finally:
+                stop.hold()
         finally:
-            # 되돌리는 동안에는 다시 끊기지 않게 한다.
-            on_interrupt = signal.signal(signal.SIGINT, signal.SIG_IGN)
-            for s in handled:
-                _ = signal.signal(s, signal.SIG_IGN)
+            # 첫 신호는 이미 예외가 됐거나 hold 뒤에 온다. 그래서 여기는 끊기지 않는다.
+            # 신호를 막은 채로 돌려, 다시 켜는 명령도 터미널에서 온 신호에 끊기지 않게 한다.
+            mask = signal.pthread_sigmask(signal.SIG_BLOCK, stop.SIGNALS)
             self._restore_sd_services(camera_was_on)
-            for s in handled:
-                _ = signal.signal(s, signal.SIG_DFL)
-            _ = signal.signal(signal.SIGINT, on_interrupt)
+            _ = signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+            stop.remove()
+            stop.check()
 
     def _restore_sd_services(self, camera_was_on: bool) -> None:
         # sd-mount 가 먼저다. 끊긴 정지 작업이 아직 돌고 있으면 이 시작이 그 끝을 기다리므로,
@@ -459,7 +504,7 @@ class PIMHealthGuardian:
                 f"SD recovery left {unit} stopped; start rc={rc}",
             )
 
-    def _run_sd_recovery(self) -> bool:
+    def _run_sd_recovery(self, stop: _StopSignals) -> bool:
         total = 5
         step = 0
 
@@ -503,6 +548,8 @@ class PIMHealthGuardian:
         print(f"[RECOVERY] [{step}/{total}] Running {' '.join(full_cmd)} (timeout {timeout_str})")
         sys.stdout.flush()
         proc: Optional[subprocess.Popen[bytes]] = None
+        # 검사를 띄우고 끝낼 때까지는 check 에서만 끊는다. 아무 데서나 끊기면 도는 검사를 놓친다.
+        stop.hold()
         try:
             proc = subprocess.Popen(
                 full_cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
@@ -511,6 +558,7 @@ class PIMHealthGuardian:
             last_heartbeat = start_ts
             buf = b""
             while True:
+                stop.check()
                 elapsed = int(time.monotonic() - start_ts)
                 if fsck_timeout > 0 and elapsed >= fsck_timeout:
                     proc.kill()
@@ -539,6 +587,9 @@ class PIMHealthGuardian:
                         last_heartbeat = now
             if buf.strip():
                 print(f"  {buf.decode('utf-8', errors='replace').rstrip()}")
+            while proc.poll() is None:
+                stop.check()
+                time.sleep(0.05)
             returncode = proc.wait()
             elapsed = int(time.monotonic() - start_ts)
             if returncode in (0, 1):
@@ -564,6 +615,7 @@ class PIMHealthGuardian:
                 except subprocess.TimeoutExpired:
                     proc.kill()
                     proc.wait()
+        stop.release()
 
         # Signal automnt_sd_for_emmc_boot.sh to exit RO fallback state
         if fsck_ok:

@@ -7,9 +7,11 @@
 - **`pim_guardian.py --recovery` 의 SD 복구(#345)**: 질문에 `y` 로 답하면 `sd-mount` 를 멈추고, 이때 `cam-operate` 도 멈춘다.
   전에는 SD 가 쓰기 가능으로 돌아온 경우에만 `cam-operate` 가 다시 켜졌다. 검사 실패, 마운트 실패, 시간 초과에서는 녹화가 멈춘
   채로 남았고, Ctrl-C 나 접속 끊김에서는 `sd-mount` 까지 멈춘 채로 남았다.
-  - 이제 복구가 어떻게 끝나도 `sd-mount` 를 다시 켜고, 복구 전에 켜져 있던 `cam-operate` 도 다시 켠다. 켠 결과는 로그에
-    `SD recovery left cam-operate stopped; start rc=0` 처럼 남는다.
+  - 이제 복구가 실패하거나 Ctrl-C, Ctrl-\, 접속 끊김, TERM 으로 끊겨도 `sd-mount` 를 다시 켜고, 복구 전에 켜져 있던
+    `cam-operate` 도 다시 켠다. 신호가 연달아 와도 같다. 켠 결과는 로그에 `SD recovery left cam-operate stopped; start rc=0`
+    처럼 남는다.
   - 복구 전에 꺼져 있던 `cam-operate` 는 복구가 실패하면 켜지 않는다. 복구가 성공하면 전과 같이 마운트 스크립트가 켠다.
+    켜져 있었는지 읽지 못했으면 켜져 있던 것으로 본다.
   - 복구가 끊기면 돌던 파일시스템 검사를 먼저 끝낸다. 검사가 도는 채로 카드를 다시 마운트하지 않게 하려는 것이다.
   - 카드가 없으면 검사할지 묻지 않는다.
   - 복구가 성공할 때의 순서와 출력은 그대로다.

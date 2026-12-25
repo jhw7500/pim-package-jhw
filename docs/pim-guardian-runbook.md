@@ -278,7 +278,8 @@ guardian은 `guardian_bits`를 만들고, 아래 조건일 때만 복구 요청 
 
 - `y` 로 답하면 `sd-mount` 와 `cam-operate` 가 멈추므로 복구가 끝날 때까지 녹화가 끊긴다. 검사가 끝난 뒤에도 카드가 쓰기 가능으로
   돌아오지 않으면 최대 120초를 더 기다린다.
-- 복구가 실패하거나 Ctrl-C, 접속 끊김으로 중단돼도 `sd-mount` 와, 복구 전에 켜져 있던 `cam-operate` 를 다시 켠다. 결과는 로그의
+- 중단하면 돌던 검사를 먼저 끝내므로 끝날 때까지 10초쯤 걸릴 수 있다. 그동안 Ctrl-C 를 더 눌러도 순서는 바뀌지 않는다.
+- 복구가 실패하거나 Ctrl-C, Ctrl-\, 접속 끊김, TERM 으로 중단돼도 `sd-mount` 와, 복구 전에 켜져 있던 `cam-operate` 를 다시 켠다. 결과는 로그의
   `SD recovery left <서비스> stopped; start rc=<값>` 에서 본다. `rc` 가 0 이 아니면 `systemctl start <서비스>` 를 직접 실행한다.
 - guardian 을 `kill -9` 로 끝냈으면 두 서비스가 멈춘 채 남는다. `pgrep -a fsck` 로 검사가 남아 있지 않은지 먼저 보고,
   `systemctl start sd-mount cam-operate` 를 직접 실행한다.
