@@ -1,11 +1,28 @@
 # PIM Package Release Notes
 
-## Unreleased (2026-12-24)
+## Unreleased (2026-12-25)
 
-### Next version (number not set) — camera service after an SD recovery, complete vsd password changes (issues #344, #345)
+### 1.0.0.19 — Interrupted camera firmware transfers go on, camera service after an SD recovery, complete vsd password changes (issues #344, #345, max9296#143)
 
-Changed after 1.0.0.18. The package version is not raised yet (`DEBIAN/control` says 1.0.0.18).
-
+- Package version is `1.0.0.19`. `dpkg --compare-versions 1.0.0.19 gt 1.0.0.18` is true.
+- The change history in `DEBIAN/control` has a `1.0.0.19` line.
+- Five files differ from 1.0.0.18: `control`, `max9296.ko`, `pim_guardian.py`, `pim-guardian-runbook.md` and `vsd`.
+- Checked on one development board (four cameras, 1920x1080 at 30 fps), installed over 1.0.0.16 and rebooted once. All four cameras were
+  ready on the first try and no firmware chunk had to be sent again. After the first two files, every channel recorded 1800 frames a
+  minute for the three minutes checked. Camera and network settings were unchanged. CPU (4 cores = 100%, 60 s) was 14.3% for the board
+  and 6.4% for gstApp, against 14.9% and 6.3% before. Password changes worked, and the refused and failed ones kept the old password.
+  SD recovery was not run again on this install; the same file was checked on this board before.
+- **max9296 `00212b5`** (was `a7a6fc4`). The only driver source change is jhw7500/max9296#146 (issue #143).
+  - The driver sends the firmware when a camera starts. When the CPU paused for some tens of ms during that time, the transfer ended with
+    `-6`, the whole load failed, and the camera started late. Now only the interrupted chunk is sent again: up to 5 times per chunk and 20
+    times per load. Each resend leaves one kernel log line, `firmware load: chunk at byte ... resend N/5, M/20 in this load`. If the limit
+    is reached, the load fails as before.
+  - After the load, the driver checks that each camera got the whole firmware. If not, `prepare` fails with `-5`, and the
+    `AP1302 boot check failed` line ends with `boot data`. Before, a camera with damaged firmware still passed `prepare` at 1920x1080. When
+    only one of the two cameras on a CSI is damaged, `prepare` of that CSI fails.
+  - Checked on one development board (four cameras) with a driver built from this source: with 40 to 100 ms pauses forced into five loads,
+    each recovered after one resend per CSI. A load took about 12.2 s without a pause and at most 12.3 s with one. An interruption that
+    happened by itself has not been seen yet.
 - **SD recovery in `pim_guardian.py --recovery` (#345).** Answering `y` stops `sd-mount`, which also stops `cam-operate`. Before,
   `cam-operate` came back only when the card was writable again. After a failed check, a failed mount or a timeout, recording stayed
   off. After Ctrl-C or a lost connection, `sd-mount` stayed off too.
