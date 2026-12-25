@@ -2,7 +2,7 @@
 
 ## Unreleased (2026-12-24)
 
-### Next version (number not set) — the camera service comes back after a failed or interrupted SD recovery (issue #345)
+### Next version (number not set) — camera service after an SD recovery, complete vsd password changes (issues #344, #345)
 
 Changed after 1.0.0.18. The package version is not raised yet (`DEBIAN/control` says 1.0.0.18).
 
@@ -20,6 +20,19 @@ Changed after 1.0.0.18. The package version is not raised yet (`DEBIAN/control` 
 - **Still open.** `kill -9` leaves the services stopped, and the filesystem check may still be running. The "SD 복구 질문" part of
   `docs/pim-guardian-runbook.md` says what to do then.
 - **Tests.** Added `test/camera_health/pim_guardian_sd_recovery_test.py`, which uses a fake `systemctl` and `fsck`.
+- **vsd password change (#344).** The new password is written to a second file (`/root/shared_v/.passwd.new`) and read back. Then the
+  `user` account is changed, and last the second file replaces the original. `SET_PASSWORD` and `INIT_PASSWORD` work the same way.
+  - When the password file cannot be written or the account cannot be changed, the reply is `RET 4` and the previous password stays.
+    Before, both were answered as success. A file that could not be written was left at 0 bytes, and every later change or reset was
+    refused.
+  - A new password with a period (`.`) is not stored and gets `RET 6`. Because of the file format, RTSP used only the part before the
+    first period, so it differed from the account. The setting program can now show a failure where it used to show success.
+  - On a device that already uses a password with a period, send that password as the current one to change it. Only the part before
+    the first period is compared with the stored value.
+  - `INIT_PASSWORD` works even when the stored value cannot be read. With no password file the reply is still `RET 1`.
+- **Still open for password changes.** If power is lost right after the account is changed, or the last file replacement fails, only the
+  account has the new password. Changing it again with the previous password brings both in line.
+- **Tests for password changes.** Added these cases to `test/vsd/save_reply_test.sh`. Run it locally: CI does not build vsd.
 
 ### 1.0.0.18 — RTSP password kept out of the logs, vsd replies match what was saved (issues #339, #341)
 

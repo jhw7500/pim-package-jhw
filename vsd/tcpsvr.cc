@@ -35,6 +35,7 @@
 
 #define PASSWD_LOCK       "/tmp/.passwd.lock"
 #define PASSWD_PATH "/root/shared_v/.passwd"
+#define PASSWD_NEXT_PATH PASSWD_PATH ".new"
 
 #define PIMERR_NOERR			0
 #define PIMERR_CMD_NOT_FOUND	1
@@ -256,21 +257,48 @@ static int cmd_set_config(const Json::Value& data, std::string& ans) {
 // libpiencrypt 는 1009자 이상에서 죽는다. 제어 문자는 chpasswd 의 다른 줄이나 로그 줄이 될 수 있다.
 static bool acceptable_password(const std::string& passwd) {
     if (passwd.empty() || passwd.size() > 255) return false;
+    // 비밀번호 파일은 '.' 를 채움 문자로 써서 첫 '.' 앞까지만 읽힌다. 계정과 값이 달라지므로 받지 않는다.
+    if (passwd.find('.') != std::string::npos) return false;
     for (unsigned char ch : passwd)
         if (ch < 0x20 || ch == 0x7f) return false;
     return true;
 }
 
 // 비밀번호를 셸 명령에 넣지 않고 chpasswd 의 표준 입력으로만 넘긴다.
-static void set_account_password(const std::string& passwd) {
+static bool set_account_password(const std::string& passwd) {
     FILE* pipe = popen("chpasswd", "w");
     // chpasswd 가 먼저 끝났으면 쓸 때 SIGPIPE 로 vsd 가 죽는다. systemd 는 그 종료를 다시 시작하지 않는다.
     void (*old_handler)(int) = signal(SIGPIPE, SIG_IGN);
     if (pipe) fprintf(pipe, "user:%s\n", passwd.c_str());
-    if (!pipe || pclose(pipe) != 0)
+    bool changed = pipe && pclose(pipe) == 0;
+    if (!changed)
         std::cerr << "failed to change the account passwd" << std::endl;
     signal(SIGPIPE, old_handler);
-    sync();
+    return changed;
+}
+
+// 비밀번호 파일과 user 계정을 함께 바꾼다. 실패하면 둘 다 그대로 둔다.
+// libpiencrypt 는 원래 파일을 지우고 새로 쓰며, 쓰지 못해도 성공을 돌려준다. 그래서 옆 파일에 쓰고 다시 읽어
+// 확인한 뒤 바꾼다. rename 만 실패하면 계정은 이미 새 값이다. 이전 비밀번호로 다시 요청하면 맞춰진다.
+static int save_password(const std::string& passwd) {
+    char next[] = PASSWD_NEXT_PATH, first[] = "user";
+    char saved[MAX_PASSWD_STRING] = { 0, };
+
+    // 없던 파일에는 암호문의 0 바이트 앞까지만 써진다. 온전히 써지는 초기값을 먼저 넣고 바꾼다.
+    unlink(next);
+    encrypt_change_passwd(next, first, first);
+    encrypt_change_passwd(next, first, (char *)passwd.c_str());
+    if (encrypt_get_passwd(next, saved) < 0 || passwd != saved) {
+        std::cerr << "failed to write the passwd file" << std::endl;
+    } else if (set_account_password(passwd)) {
+        if (rename(next, PASSWD_PATH) == 0) {
+            sync();
+            return PIMERR_NOERR;
+        }
+        std::cerr << "failed to replace the passwd file" << std::endl;
+    }
+    unlink(next);
+    return PIMERR_WRITE_FAIL;
 }
 
 static int cmd_set_password(const Json::Value& data, std::string& ans) {
@@ -306,7 +334,8 @@ static int cmd_set_password(const Json::Value& data, std::string& ans) {
 
 			cur_passwd = data["current_pw"].asString();
 			printf("get pw : %s(%d), cur pw : %s(%d)\n", passwd, strlen(passwd), (char *)cur_passwd.c_str(), strlen((char *)cur_passwd.c_str()));
-			if(memcmp(passwd, (char *)cur_passwd.c_str(), strlen(passwd)) != 0)
+			// 전에 '.' 가 든 비밀번호로 바꾼 장비에는 첫 '.' 앞까지만 저장돼 있다. 같은 규칙으로 잘라 비교한다.
+			if(cur_passwd.substr(0, cur_passwd.find('.')) != passwd)
 			{
 				std::cout << "failed to cur passwd" << std::endl;
 				ret = PIMERR_CMD_NOT_FOUND;
@@ -322,13 +351,7 @@ static int cmd_set_password(const Json::Value& data, std::string& ans) {
 			}
 			printf("get pw : %s(%d), cur pw : %s(%d), new pw : %s(%d)\n", 
 					passwd, strlen(passwd), (char *)cur_passwd.c_str(), strlen((char *)cur_passwd.c_str()), (char *)new_passwd.c_str(), strlen((char *)new_passwd.c_str())  );
-			ret = encrypt_change_passwd((char *)passwd_file.c_str(), (char *)cur_passwd.c_str(), (char *)new_passwd.c_str());
-			if(ret < 0)
-			{
-				std::cout << "failed to change passwd" << " ret : " << ret << std::endl;
-				ret = PIMERR_CMD_NOT_FOUND;
-				goto err;
-			}
+			ret = save_password(new_passwd);
 
 err:
             close(file_desc);
@@ -341,17 +364,12 @@ err:
         return PIMERR_WRITE_FAIL;
     }
 
-	if(ret == 0)
-		set_account_password(new_passwd);
-
     return ret;
 }
 
 static int cmd_init_password(const Json::Value& data, std::string& ans) {
     UNUSED(ans);
     int ret = PIMERR_NOERR, retry = 5;
-
-	std::string cur_passwd, new_passwd;
 
     std::string passwd_file = "";    
 	passwd_file = PASSWD_PATH;
@@ -367,28 +385,8 @@ static int cmd_init_password(const Json::Value& data, std::string& ans) {
         } 
 		else 
 		{
-			char passwd[MAX_PASSWD_STRING] = { 0, };
-			char cur_pw[MAX_PASSWD_STRING] = { 0, };
-			char new_pw[MAX_PASSWD_STRING] = { 0, };
-
-			ret = encrypt_get_passwd((char *)passwd_file.c_str(), passwd);
-			if(ret < 0)
-			{
-				std::cout << "failed to get passwd" << std::endl;
-				ret = PIMERR_CMD_NOT_FOUND;
-				goto err;
-			}
-
-			//ret = encrypt_change_passwd((char *)passwd_file.c_str(), passwd, "semes");
-            ret = encrypt_change_passwd((char *)passwd_file.c_str(), passwd, "user");
-			if(ret < 0)
-			{
-				std::cout << "failed to change passwd" << " ret : " << ret << std::endl;
-				ret = PIMERR_CMD_NOT_FOUND;
-				goto err;
-			}
-
-err:
+			// 현재 값은 확인하지 않는다. 읽지 못하는 파일도 초기화로 고친다.
+			ret = save_password("user");
             close(file_desc);
             unlink(PASSWD_LOCK);
             break;
@@ -398,9 +396,6 @@ err:
         std::cerr << "File Write Fail" << std::endl;
         return PIMERR_WRITE_FAIL;
     }
-
-	if(ret == 0)
-		set_account_password("user");
 
     return ret;
 }
