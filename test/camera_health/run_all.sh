@@ -55,6 +55,7 @@ python3 max9296_package_config_test.py
 python3 max9296_config_migration_test.py
 python3 max9296_package_tools_test.py
 python3 pim_guardian_startup_grace_test.py
+python3 pim_guardian_sd_recovery_test.py
 python3 runtime_consumer_path_test.py
 python3 runtime_script_consumers_test.py
 python3 state_schema_parity_test.py

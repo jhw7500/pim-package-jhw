@@ -3,6 +3,7 @@
 import os
 import sys
 import select
+import signal
 import time
 import subprocess
 import logging
@@ -88,6 +89,11 @@ SD_DEV_PARTITION = "/dev/mmcblk1p1"
 SD_MOUNT_PATH = "/mnt/sd_cam"
 SD_MOUNT_SERVICE = "sd-mount"
 SD_MOUNT_FLAG_PATH = "/dev/shm/sd_mount_flag"
+# automnt_sd_for_emmc_boot.sh 의 SD_PRESENT_GLOB 과 같은 값이다.
+SD_PRESENT_GLOB = "/sys/bus/mmc/devices/mmc1:*/block/mmcblk1/mmcblk1p1"
+CAM_SERVICE = "cam-operate"
+SYSTEMCTL_TIMEOUT_SEC = 120
+FSCK_STOP_GRACE_SEC = 10
 SD_READY_TIMEOUT_SEC = 120.0
 SD_READY_POLL_INTERVAL_SEC = 1.0
 FSCK_TOOLS: Dict[str, List[str]] = {
@@ -125,6 +131,54 @@ class AppProcInfo(TypedDict):
 def syslog(level: str, msg: str) -> None:
     cmd = f"logger -p local0.{level} '[{LOG_KEY}] {msg}'"
     _ = subprocess.run(cmd, shell=True)
+
+
+class _StopSignals:
+    """SD 복구를 끊는 신호를 한 번만 예외로 바꾼다 (이슈 #345).
+
+    터미널이 닫히면 HUP 이 두 번 오기도 하고, 기다리다 Ctrl-C 를 더 누르기도 한다. 둘째 신호까지 예외가 되면
+    뒷정리가 중간에 끊긴다.
+    """
+
+    SIGNALS = (signal.SIGINT, signal.SIGHUP, signal.SIGTERM, signal.SIGQUIT)
+
+    def __init__(self) -> None:
+        self._first: Optional[int] = None
+        self._held = False
+        self._saved: Dict[int, object] = {}
+
+    def install(self) -> None:
+        for s in self.SIGNALS:
+            old = signal.getsignal(s)
+            # nohup 처럼 호출한 쪽이 무시하게 한 신호는 그대로 둔다.
+            if old in (signal.SIG_DFL, signal.default_int_handler):
+                self._saved[s] = old
+                _ = signal.signal(s, self._on_signal)
+
+    def remove(self) -> None:
+        for s, old in self._saved.items():
+            _ = signal.signal(s, old)  # type: ignore[arg-type]
+
+    def _on_signal(self, signum: int, _frame: object) -> None:
+        if self._first is None:
+            self._first = signum
+            if not self._held:
+                self.check()
+
+    def check(self) -> None:
+        """이미 온 신호가 있으면 여기서 끊는다."""
+        if self._first == signal.SIGINT:
+            raise KeyboardInterrupt
+        if self._first is not None:
+            raise SystemExit(128 + self._first)
+
+    def hold(self) -> None:
+        """release 까지는 신호를 적어 두기만 한다."""
+        self._held = True
+
+    def release(self) -> None:
+        self._held = False
+        self.check()
 
 
 def select_guardian_camera_action(
@@ -270,7 +324,9 @@ class PIMHealthGuardian:
         sys.stdout.write(f"[RECOVERY] [{step}/{total}] {desc}...")
         sys.stdout.flush()
         try:
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            result = subprocess.run(
+                cmd, capture_output=True, text=True, timeout=SYSTEMCTL_TIMEOUT_SEC
+            )
             if result.returncode == 0 or allow_fail:
                 print(
                     f" OK"
@@ -312,7 +368,7 @@ class PIMHealthGuardian:
                 fs = result.stdout.strip()
                 if fs:
                     return fs
-            except:
+            except Exception:
                 pass
         return None
 
@@ -386,7 +442,69 @@ class PIMHealthGuardian:
                 return False
             time.sleep(float(poll_interval))
 
+    def _service_state(self, unit: str) -> str:
+        try:
+            result = subprocess.run(
+                ["systemctl", "is-active", unit],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return "unknown"
+        return result.stdout.strip()
+
     def _recover_sd_ro(self) -> bool:
+        """SD 복구를 돌리고, 실패하거나 끊겨도 멈춘 서비스를 다시 켠다 (이슈 #345).
+
+        sd-mount 를 멈추면 cam-operate 도 멈춘다. 마운트 스크립트는 쓰기 가능으로 마운트했을 때만
+        cam-operate 를 켜므로, 그 밖의 경우는 여기서 켠다.
+        """
+        # 상태를 읽지 못했으면 켜져 있던 것으로 본다. sd_mount_stop.sh 도 그렇게 보고 멈춘다.
+        camera_was_on = self._service_state(CAM_SERVICE) not in (
+            "inactive",
+            "failed",
+            "deactivating",
+        )
+        stop = _StopSignals()
+        try:
+            stop.install()
+            try:
+                return self._run_sd_recovery(stop)
+            finally:
+                stop.hold()
+        finally:
+            # 첫 신호는 이미 예외가 됐거나 hold 뒤에 온다. 그래서 여기는 끊기지 않는다.
+            # 신호를 막은 채로 돌려, 다시 켜는 명령도 터미널에서 온 신호에 끊기지 않게 한다.
+            mask = signal.pthread_sigmask(signal.SIG_BLOCK, stop.SIGNALS)
+            self._restore_sd_services(camera_was_on)
+            _ = signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+            stop.remove()
+            stop.check()
+
+    def _restore_sd_services(self, camera_was_on: bool) -> None:
+        # sd-mount 가 먼저다. 끊긴 정지 작업이 아직 돌고 있으면 이 시작이 그 끝을 기다리므로,
+        # 그 작업이 방금 켠 cam-operate 를 다시 멈추지 못한다.
+        for unit in (SD_MOUNT_SERVICE, CAM_SERVICE):
+            if unit == CAM_SERVICE and not camera_was_on:
+                continue
+            if self._service_state(unit) == "active":
+                continue
+            # 터미널이 끊겼을 수 있어 출력하지 않고 로그로만 남긴다.
+            try:
+                rc = subprocess.run(
+                    ["systemctl", "start", unit],
+                    capture_output=True,
+                    timeout=SYSTEMCTL_TIMEOUT_SEC,
+                ).returncode
+            except (OSError, subprocess.TimeoutExpired):
+                rc = -1
+            syslog(
+                "notice" if rc == 0 else "err",
+                f"SD recovery left {unit} stopped; start rc={rc}",
+            )
+
+    def _run_sd_recovery(self, stop: _StopSignals) -> bool:
         total = 5
         step = 0
 
@@ -429,6 +547,9 @@ class PIMHealthGuardian:
         timeout_str = "no limit" if fsck_timeout == 0 else f"{fsck_timeout}s"
         print(f"[RECOVERY] [{step}/{total}] Running {' '.join(full_cmd)} (timeout {timeout_str})")
         sys.stdout.flush()
+        proc: Optional[subprocess.Popen[bytes]] = None
+        # 검사를 띄우고 끝낼 때까지는 check 에서만 끊는다. 아무 데서나 끊기면 도는 검사를 놓친다.
+        stop.hold()
         try:
             proc = subprocess.Popen(
                 full_cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
@@ -437,6 +558,7 @@ class PIMHealthGuardian:
             last_heartbeat = start_ts
             buf = b""
             while True:
+                stop.check()
                 elapsed = int(time.monotonic() - start_ts)
                 if fsck_timeout > 0 and elapsed >= fsck_timeout:
                     proc.kill()
@@ -465,6 +587,9 @@ class PIMHealthGuardian:
                         last_heartbeat = now
             if buf.strip():
                 print(f"  {buf.decode('utf-8', errors='replace').rstrip()}")
+            while proc.poll() is None:
+                stop.check()
+                time.sleep(0.05)
             returncode = proc.wait()
             elapsed = int(time.monotonic() - start_ts)
             if returncode in (0, 1):
@@ -481,6 +606,16 @@ class PIMHealthGuardian:
         except Exception as e:
             print(f"[RECOVERY] [{step}/{total}] Filesystem check... FAILED ({e})")
             fsck_ok = False
+        finally:
+            # 검사가 도는 채로 다시 마운트하지 않게 한다.
+            if proc is not None and proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=FSCK_STOP_GRACE_SEC)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+        stop.release()
 
         # Signal automnt_sd_for_emmc_boot.sh to exit RO fallback state
         if fsck_ok:
@@ -1732,7 +1867,9 @@ class PIMHealthGuardian:
 
                 # ── Interactive recovery prompts ──
                 sd_ro_fallback = not sd_d["mounted"] and os.path.exists("/dev/shm/sd_mount_flag") and open("/dev/shm/sd_mount_flag").read().strip() == "0"
-                if (sd_d["mode"] == "RO" and sd_d["mounted"]) or sd_ro_fallback:
+                # 카드가 없으면 검사할 것이 없으므로 묻지 않는다.
+                sd_present = bool(glob.glob(SD_PRESENT_GLOB))
+                if sd_present and ((sd_d["mode"] == "RO" and sd_d["mounted"]) or sd_ro_fallback):
                     self._prompt_recovery(
                         "sd_ro",
                         "SD card became read-only. Run filesystem check and remount?",
