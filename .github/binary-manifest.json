@@ -242,7 +242,7 @@
       "source": {
         "repo": "jhw7500/imx-vpu",
         "commit": "1f55ed4",
-        "build": "./setup-deps.sh && ./build.sh reconf; SDK strip --strip-unneeded"
+        "build": "./setup-deps.sh && ./make-for-imx8.sh reconf; SDK strip --strip-unneeded"
       },
       "required_strings": [
         "Unsupported H264 encoding profile",
