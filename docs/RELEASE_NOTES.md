@@ -44,8 +44,9 @@
     driver). It received 49.8 to 49.9 fps. CPU (4 cores = 100%) was 31.3 to 31.6% for the board and 11.5 to 11.6% for gstApp.
 - **Packaged driver guide** (`/opt/pim/docs/V4L2_CTRL_GUIDE.md`): the mode maximum of 1920x1080 is 50 in the table, section 3.3, the
   supported range and section 5, with the measurement and its conditions.
-- **Manifest.** The RTSP library entry requires the string `no data after the seek`, which the previous file does not have. The two gstApp
-  fixes cannot be told apart by a string.
+- **Manifest.** The RTSP library entry requires the string `no data after the seek`, and the gstApp entry requires
+  `rtsp_appsrc_is_playing`, the name of the function that the #192 fix added. The previous files have neither. The gstApp name is in its
+  debug information. The #191 fix adds no string, so it cannot be checked this way.
 - **Build guide.** `docs/imx-vpu/build-deploy.md` named a script that does not exist. It now says `./make-for-imx8.sh reconf`.
 - **Tests.** Added `test/ord/event_copy_test.sh`, and adjusted `test/ord/disk_cleanup_test.sh` and `test/vsd/save_reply_test.sh` to the new
   behaviour. Run them locally: CI does not build ORD or vsd.
