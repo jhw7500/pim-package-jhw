@@ -824,11 +824,12 @@ bool Tcpsvr::Begin(uint16_t port) {
         return false;
     }
 
-    // Only a start that will actually serve clears the stale command lock.
+    // Only a start that will actually serve clears the stale command locks.
     // This unlink used to run before socket(), so with Restart=on-failure a
     // start that fails to bind would wipe a live instance's lock up to
     // StartLimitBurst times within seconds.
     unlink(EDGECONF_LOCK);
+    unlink(PASSWD_LOCK);
 
     std::cout << "after accept" << std::endl;
 

@@ -207,7 +207,7 @@ class SaveReplyTest(unittest.TestCase):
     # 비밀번호
 
     def wait_ready(self):
-        # 시작할 때 설정 잠금 파일을 지우므로, 요청을 받기 시작한 뒤에 만들어야 한다.
+        # 시작할 때 잠금 파일을 지우므로, 요청을 받기 시작한 뒤에 만들어야 한다.
         self.assertEqual(self.ask('GET_CONFIG', {}), OK)
 
     def test_password_changes_both(self):
@@ -220,7 +220,19 @@ class SaveReplyTest(unittest.TestCase):
         self.assertEqual(self.change('second-2', current='other'), WRONG_PASSWORD)
         self.assertPassword('first-1')
 
+    def test_start_clears_old_locks(self):
+        # 저장하다 죽은 vsd 의 잠금이 남아 있어도 다시 시작하면 저장할 수 있다.
+        self.stop()
+        CONFIG_LOCK.touch()
+        PASSWD_LOCK.touch()
+        self.start()
+        self.assertEqual(self.ask('SET_CONFIG', {'KEEP': 2}), OK)
+        self.assertEqual(self.change('second-2'), OK)
+        self.assertPassword('second-2')
+        self.assertEqual(self.locked, 0)
+
     def test_password_locked(self):
+        self.wait_ready()
         PASSWD_LOCK.touch()
         for name, data in (('SET_PASSWORD', {'current_pw': 'first-1', 'new_pw': 'second-2'}),
                            ('INIT_PASSWORD', {})):
@@ -229,6 +241,7 @@ class SaveReplyTest(unittest.TestCase):
                 self.assertPassword('first-1')
 
     def test_password_last_try(self):
+        self.wait_ready()
         for number, (name, data, expected) in enumerate((
                 ('SET_PASSWORD', {'current_pw': 'first-1', 'new_pw': 'second-2'}, 'second-2'),
                 ('INIT_PASSWORD', {}, 'user')), 1):
