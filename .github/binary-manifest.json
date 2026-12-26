@@ -4,13 +4,13 @@
   "binaries": [
     {
       "path": "dist/pim/usr/local/bin/gstApp",
-      "sha256": "fa085c50058e741632c7d50db1ecd008be4b569ba9340cfcd95a3b8747835921",
-      "size": 2304752,
+      "sha256": "1f044cc81632dd238a6134f2db0f1e2573cc4f21d7ff42cf2b1b17e8b1fd2cb9",
+      "size": 2305152,
       "mode": "100755",
       "arch": "aarch64",
       "source": {
         "repo": "jhw7500/gstApp",
-        "commit": "e7069cb",
+        "commit": "0a3292d",
         "build": "./make-for-imx8 (Yocto SDK 5.10-hardknott, cortexa53-crypto-poky-linux)"
       },
       "required_strings": [
@@ -27,9 +27,10 @@
         "g2d_copy",
         "subsampling",
         "initial alignment split skipped",
-        "rtspPW:*****"
+        "rtspPW:*****",
+        "rtsp_appsrc_is_playing"
       ],
-      "note": "MAX9296 병렬 prepare와 edgeconf 기반 640x360/crop 제어 통합본이다. crop_enable, 공통 dz, 채널별 dz_x/dz_y를 prepare 전에 원자 적용하고 single-camera에서는 실제 활성 슬롯으로 AE/gain/exposure를 전달한다. 31~120 FPS manual exposure는 경고 후 JSON seed를 적용한다. AE auto 는 d7529e6 부터 seed 를 그대로 적용한다(30fps 초과 자르기는 드라이버). 해상도별 fps 상한 preflight 는 a6701b5 에서 없앴다(아래). malformed edgeconf 배열은 기동 시 거부한다. required_strings의 MAX9296_PREPARE, MAX9296_CROP, MAX9296_EXPOSURE, owner lock 경로가 빠진 바이너리는 이 계약을 제공하지 않는다. camera-health v1 producer도 유지한다. 2026-09-15 갱신: gstApp master 41b02dd 기준. 설정 접근자를 목적지 타입별로 분리해(json_get_string/json_get_bool) 값 타입이 틀릴 때 목적지를 다른 폭으로 쓰던 메모리 손상을 없앴다(이슈 #116). 재파싱 시 이전 문서를 붙들어 dangling 을 없앤 이슈 #112 수정도 포함한다. 1a07588 은 캡처 키 subsampling / g2d_crop / direct_yuv, 인코더 경로 g2d_crop 키, 한 쌍에 채널 하나만 켠 turbo 캡처 충돌(crash) 수정을 더한다. a6701b5 는 채널 fps 합계 한도(640x360·1280x720 240, 1920x1080 180)와 해상도별 채널 fps 상한(120·60·30)을 지워 fps 정책을 max9296 드라이버의 prepare 에 맡긴다(jhw7500/gstApp#166, 이슈 #165). 지원 해상도·fps 0·두 CSI 의 fps 불일치 거부는 남는다. 1a07588...a6701b5 의 코드 변경은 #166 뿐이다. 직전 배포본과 같은 경로(~/ai/opencode/projects/gstApp, 공용 checkout 대신 bind mount 한 사본)에서 빌드했고, 같은 방법으로 1a07588 을 빌드하면 직전 배포본(1cad4314fdb6…)과 바이트가 같았다. 6eeae87 은 두 카메라가 한 프레임으로 오는 쌍에서 G2D 묶음 단계가 색 변환 없이 복사하는 경로(edgeconf VHL_CAM.g2d_copy, 기본 켬)와 인코더 앞 caps 의 colorimetry=bt601 을 더한다(jhw7500/gstApp#172, 이슈 #168). a6701b5...6eeae87 의 코드 변경은 #172 뿐이고 나머지는 워크플로 파일이다. 6eeae87 은 공용 checkout 이 아닌 분리된 worktree 에서 빌드했다. d7529e6 은 30fps 를 넘고 켜진 슬롯이 모두 자동 노출일 때 노출 시드를 건너뛰던 계획(MAX9296_SKIP_EXPOSURE_SEED, 로그 [MAX9296_EXPOSURE] skip seed)을 없애 설정 exp_time 을 드라이버에 보낸다. 프레임 주기 80% 로 자르고 경고하는 일은 max9296 8b36f5b(#124)이 맡는다(jhw7500/gstApp#173, 이슈 #167). 6eeae87...d7529e6 의 변경은 #173 뿐이다. 새 바이너리에는 skip seed 문자열이 없다(직전 바이너리 1개, 새 바이너리 0개). 문자열이 빠진 것은 required_strings 로 검사할 수 없다. d7529e6 은 공용 checkout 이 아닌 깨끗한 git clone 에서 빌드했다. 98f246f 는 direct_yuv 캡처가 YUY2 를 평면으로 나누면서 카메라의 제한 범위 값을 전체 범위로 넓혀 G2D 경로와 같은 색의 JPEG 를 만들게 한다(jhw7500/gstApp#177, 이슈 #171). direct_yuv 는 기본 끔이라 기본 구성의 동작은 그대로다. d7529e6...98f246f 의 코드 변경은 #177 뿐이고 나머지는 워크플로 파일이다. 98f246f 도 깨끗한 git clone 에서 빌드했고, 빌드 경고 8개는 d7529e6 빌드와 같은 수다. 2026-12-23: 같은 98f246f 를 컨테이너 안 경로 /usr/src/gstApp 에서 다시 빌드했다. 직전 바이너리의 디버그 정보에 들어 있던 PC 작업 폴더 경로가 없다. 메모리에 올라가는 섹션은 build-id 말고 모두 직전 빌드와 같다. 빌드 경고 8개로 같은 수다. 사내 1.0.0.15 패키지와 같은 파일이다. a62fbf7 은 한 채널이 이미 연 분의 파일을 다시 열어 앞부분을 덮어쓰던 세 경우를 고친다(jhw7500/gstApp#182·#183, 이슈 #94). 98f246f...a62fbf7 에서 바뀐 앱 코드는 main.cpp·muxSinkBin.cpp·muxSinkBin.h 이고 나머지는 시험과 워크플로 파일이다. 직전 배포본처럼 깨끗한 git clone 을 /usr/src/gstApp 에서 빌드해 PC 작업 폴더 경로가 없다. 같은 방법으로 다시 빌드한 98f246f 는 직전 배포본과 바이트까지 같았고, 빌드 경고는 둘 다 8개다. e7069cb 는 시작 로그 세 줄에서 RTSP 비밀번호를 ***** 로 가린다(jhw7500/gstApp#185, 이슈 #184). 비밀번호 파일을 버퍼보다 한 바이트 적게 읽는 수정도 들어 있다. a62fbf7...e7069cb 의 변경은 #185 뿐이다. 직전 배포본처럼 깨끗한 git clone 을 /usr/src/gstApp 에서 빌드했고, 같은 방법으로 다시 빌드한 a62fbf7 은 직전 배포본과 바이트까지 같았다."
+      "note": "MAX9296 병렬 prepare와 edgeconf 기반 640x360/crop 제어 통합본이다. crop_enable, 공통 dz, 채널별 dz_x/dz_y를 prepare 전에 원자 적용하고 single-camera에서는 실제 활성 슬롯으로 AE/gain/exposure를 전달한다. 31~120 FPS manual exposure는 경고 후 JSON seed를 적용한다. AE auto 는 d7529e6 부터 seed 를 그대로 적용한다(30fps 초과 자르기는 드라이버). 해상도별 fps 상한 preflight 는 a6701b5 에서 없앴다(아래). malformed edgeconf 배열은 기동 시 거부한다. required_strings의 MAX9296_PREPARE, MAX9296_CROP, MAX9296_EXPOSURE, owner lock 경로가 빠진 바이너리는 이 계약을 제공하지 않는다. camera-health v1 producer도 유지한다. 2026-09-15 갱신: gstApp master 41b02dd 기준. 설정 접근자를 목적지 타입별로 분리해(json_get_string/json_get_bool) 값 타입이 틀릴 때 목적지를 다른 폭으로 쓰던 메모리 손상을 없앴다(이슈 #116). 재파싱 시 이전 문서를 붙들어 dangling 을 없앤 이슈 #112 수정도 포함한다. 1a07588 은 캡처 키 subsampling / g2d_crop / direct_yuv, 인코더 경로 g2d_crop 키, 한 쌍에 채널 하나만 켠 turbo 캡처 충돌(crash) 수정을 더한다. a6701b5 는 채널 fps 합계 한도(640x360·1280x720 240, 1920x1080 180)와 해상도별 채널 fps 상한(120·60·30)을 지워 fps 정책을 max9296 드라이버의 prepare 에 맡긴다(jhw7500/gstApp#166, 이슈 #165). 지원 해상도·fps 0·두 CSI 의 fps 불일치 거부는 남는다. 1a07588...a6701b5 의 코드 변경은 #166 뿐이다. 직전 배포본과 같은 경로(~/ai/opencode/projects/gstApp, 공용 checkout 대신 bind mount 한 사본)에서 빌드했고, 같은 방법으로 1a07588 을 빌드하면 직전 배포본(1cad4314fdb6…)과 바이트가 같았다. 6eeae87 은 두 카메라가 한 프레임으로 오는 쌍에서 G2D 묶음 단계가 색 변환 없이 복사하는 경로(edgeconf VHL_CAM.g2d_copy, 기본 켬)와 인코더 앞 caps 의 colorimetry=bt601 을 더한다(jhw7500/gstApp#172, 이슈 #168). a6701b5...6eeae87 의 코드 변경은 #172 뿐이고 나머지는 워크플로 파일이다. 6eeae87 은 공용 checkout 이 아닌 분리된 worktree 에서 빌드했다. d7529e6 은 30fps 를 넘고 켜진 슬롯이 모두 자동 노출일 때 노출 시드를 건너뛰던 계획(MAX9296_SKIP_EXPOSURE_SEED, 로그 [MAX9296_EXPOSURE] skip seed)을 없애 설정 exp_time 을 드라이버에 보낸다. 프레임 주기 80% 로 자르고 경고하는 일은 max9296 8b36f5b(#124)이 맡는다(jhw7500/gstApp#173, 이슈 #167). 6eeae87...d7529e6 의 변경은 #173 뿐이다. 새 바이너리에는 skip seed 문자열이 없다(직전 바이너리 1개, 새 바이너리 0개). 문자열이 빠진 것은 required_strings 로 검사할 수 없다. d7529e6 은 공용 checkout 이 아닌 깨끗한 git clone 에서 빌드했다. 98f246f 는 direct_yuv 캡처가 YUY2 를 평면으로 나누면서 카메라의 제한 범위 값을 전체 범위로 넓혀 G2D 경로와 같은 색의 JPEG 를 만들게 한다(jhw7500/gstApp#177, 이슈 #171). direct_yuv 는 기본 끔이라 기본 구성의 동작은 그대로다. d7529e6...98f246f 의 코드 변경은 #177 뿐이고 나머지는 워크플로 파일이다. 98f246f 도 깨끗한 git clone 에서 빌드했고, 빌드 경고 8개는 d7529e6 빌드와 같은 수다. 2026-12-23: 같은 98f246f 를 컨테이너 안 경로 /usr/src/gstApp 에서 다시 빌드했다. 직전 바이너리의 디버그 정보에 들어 있던 PC 작업 폴더 경로가 없다. 메모리에 올라가는 섹션은 build-id 말고 모두 직전 빌드와 같다. 빌드 경고 8개로 같은 수다. 사내 1.0.0.15 패키지와 같은 파일이다. a62fbf7 은 한 채널이 이미 연 분의 파일을 다시 열어 앞부분을 덮어쓰던 세 경우를 고친다(jhw7500/gstApp#182·#183, 이슈 #94). 98f246f...a62fbf7 에서 바뀐 앱 코드는 main.cpp·muxSinkBin.cpp·muxSinkBin.h 이고 나머지는 시험과 워크플로 파일이다. 직전 배포본처럼 깨끗한 git clone 을 /usr/src/gstApp 에서 빌드해 PC 작업 폴더 경로가 없다. 같은 방법으로 다시 빌드한 98f246f 는 직전 배포본과 바이트까지 같았고, 빌드 경고는 둘 다 8개다. e7069cb 는 시작 로그 세 줄에서 RTSP 비밀번호를 ***** 로 가린다(jhw7500/gstApp#185, 이슈 #184). 비밀번호 파일을 버퍼보다 한 바이트 적게 읽는 수정도 들어 있다. a62fbf7...e7069cb 의 변경은 #185 뿐이다. 직전 배포본처럼 깨끗한 git clone 을 /usr/src/gstApp 에서 빌드했고, 같은 방법으로 다시 빌드한 a62fbf7 은 직전 배포본과 바이트까지 같았다. 0a3292d 는 RTSP 두 가지를 고친다. 영상을 새로 열 때마다 RTP 세션이 하나씩 남아 메모리가 늘던 것(jhw7500/gstApp#193, 이슈 #191)과, 재생 상태가 되기 전에 넣은 화면 때문에 채널이 영상 없이 멈추던 것(jhw7500/gstApp#194, 이슈 #192)이다. e7069cb...0a3292d 에서 바뀐 앱 코드는 rtspServerBin.cpp 뿐이고 나머지는 문서, 시험, Makefile, update_bin.sh, 워크플로 파일이다. 직전 배포본처럼 깨끗한 git clone 을 /usr/src/gstApp 에서 빌드했고, 같은 방법으로 다시 빌드한 e7069cb 는 직전 배포본과 바이트까지 같았다. 빌드 경고는 8개다. required_strings 의 rtsp_appsrc_is_playing 은 #194 가 더한 함수 이름이다. 디버그 정보에 들어 있고 직전 바이너리에는 없다. #193 은 새 문자열이 없어 required_strings 로 구별할 수 없다."
     },
     {
       "path": "dist/pim/usr/local/bin/rtspAccount",
@@ -39,7 +40,7 @@
       "arch": "aarch64",
       "source": {
         "repo": "jhw7500/gstApp",
-        "commit": "e7069cb",
+        "commit": "0a3292d",
         "build": "./make-for-imx8 bin/rtspAccount (Yocto SDK 5.10-hardknott, cortexa53-crypto-poky-linux)"
       },
       "required_strings": [
@@ -47,11 +48,11 @@
         "/run/pim-camera/config/pim_runtime.json",
         "must be run as root"
       ],
-      "note": "저장된 RTSP 아이디와 비밀번호를 root 에게 보여 주는 명령이다(jhw7500/gstApp#185). gstApp 이 비밀번호를 로그에 남기지 않으므로 확인할 때 이 명령을 쓴다. 읽기만 하고 파일을 만들거나 바꾸지 않는다. 위 gstApp 과 같은 커밋에서 함께 빌드했다. 비밀번호 파일을 읽는 코드가 gstApp 과 같아야 하므로 gstApp 을 바꿀 때 함께 갱신한다. gstApp 의 update_bin.sh 는 이 파일을 복사하지 않는다."
+      "note": "저장된 RTSP 아이디와 비밀번호를 root 에게 보여 주는 명령이다(jhw7500/gstApp#185). gstApp 이 비밀번호를 로그에 남기지 않으므로 확인할 때 이 명령을 쓴다. 읽기만 하고 파일을 만들거나 바꾸지 않는다. 위 gstApp 과 같은 커밋에서 함께 빌드했다. 0a3292d 와 e7069cb 의 빌드는 바이트까지 같다. 비밀번호 파일을 읽는 코드가 gstApp 과 같아야 하므로 gstApp 을 바꿀 때 함께 갱신한다. gstApp 의 update_bin.sh 는 이 파일을 복사하지 않는다."
     },
     {
       "path": "dist/pim/opt/pim/driver/max9296.ko",
-      "sha256": "9ca15ea1541d49254d9f3c7f6c0ec0efc14350138f082117d0d909e6b039c293",
+      "sha256": "28b79ef9ea7ff482610c80d1b5c5b736228fe0419a492fb30dcdc65acc2cd98d",
       "size": 1178672,
       "mode": "100644",
       "arch": "aarch64",
@@ -59,10 +60,10 @@
       "module_version": "2.12",
       "source": {
         "repo": "jhw7500/max9296",
-        "commit": "00212b5",
-        "build": "./make-for-imx8 (깨끗한 git clone 을 00212b5 로 detach, Yocto SDK 5.10-hardknott, cortexa53-crypto-poky-linux)"
+        "commit": "8f9337f",
+        "build": "./make-for-imx8 (깨끗한 git clone 을 8f9337f 로 detach, Yocto SDK 5.10-hardknott, cortexa53-crypto-poky-linux)"
       },
-      "note": "MAX9296 00212b5 빌드다(SW_VERSION 은 2.12 그대로라 module_version 도 2.12, srcversion 64E95D0E1D295EEF20DCFC0). 직전 배포본(a7a6fc4)과의 드라이버 소스 차이는 jhw7500/max9296 PR #146(이슈 #143)뿐이다. a7a6fc4...00212b5 에서 바뀐 코드 파일은 max9296.c 와 그 시험, update_bin.sh(PR #145)이다. #143: 펌웨어를 보내다 끊긴 조각만 다시 보내고(조각마다 최대 5번, 적재 한 번에 최대 20번), 적재 뒤 카메라마다 펌웨어가 온전히 들어갔는지 확인한다. 온전하지 않으면 prepare 가 EIO 로 끝난다. 모듈 인자 이름은 a7a6fc4 과 같고, 새로 쓰는 커널 심볼은 _dev_warn 하나다. 직전 배포본처럼 /usr/src/max9296 경로에서 빌드해 PC 작업 폴더 경로가 없다. 같은 방법으로 다시 빌드한 a7a6fc4 는 직전 배포본과 바이트까지 같았다. 빌드 경고 15건, 오류 0건. 이전 기록 — MAX9296 a7a6fc4 빌드다(SW_VERSION 은 2.12 그대로라 module_version 도 2.12, srcversion 6B28CF7DA6E556C7B8CDAFE). 직전 배포본(8b36f5b)과의 드라이버 소스 차이는 jhw7500/max9296 PR #140 과 PR #141(이슈 #139)이다. 8b36f5b...a7a6fc4 에서 바뀐 코드 파일은 max9296.c 와 그 시험이다. #140: set_fmt 가 field 를 항상 V4L2_FIELD_NONE 으로 정한다. #141: health_raw 의 채널마다 video_lock(status·errno·pipe)을 더한다. 활성 채널마다 레지스터 하나를 샘플당 한 번 읽고, 쓰기와 재시도는 없다. schema 는 1 그대로다. 모듈 인자 이름은 8b36f5b 과 같다. 직전 배포본처럼 /usr/src/max9296 경로에서 빌드해 PC 작업 폴더 경로가 없다. 같은 방법으로 다시 빌드한 8b36f5b 는 직전 배포본과 바이트까지 같았다. 빌드 경고 15건, 오류 0건. 이전 기록 — MAX9296 8b36f5b 빌드다(SW_VERSION 은 2.12 그대로라 module_version 도 2.12, srcversion A533DCF9DA5C6F81E61F1D6). 직전 배포본(ede6312)과의 드라이버 소스 차이는 jhw7500/max9296 PR #132(이슈 #124)와 PR #134(이슈 #133)이다. ede6312...8b36f5b 에서 바뀐 코드 파일은 max9296.c·max9296_exposure_policy.h·max9296_360p_policy.h 와 그 시험이다. 그 밖의 커밋(#130·#131)은 .github 만 바꾼다. #124: 30fps 를 넘어도 캐시 재생이 노출 시드를 쓰고, 공유 exp_time 을 프레임 주기의 80%(round(800000/fps) us)로 자르며, 잘랐으면 exposure seed capped 경고를 남긴다. #133: 1280x720 모드의 fps 상한(MAX9296_HD_MAX_FPS)을 60 에서 100 으로 올린다. 모듈 인자 이름은 ede6312 과 같다. 빌드 경고 15건, 오류 0건. 이전 기록 — MAX9296 ede6312 빌드다(SW_VERSION 은 2.12 그대로라 module_version 도 2.12, srcversion BBAD9A7B96B91881E80785C). 직전 배포본(647b6f8)과의 드라이버 소스 차이는 jhw7500/max9296 PR #125(이슈 #120), PR #127(이슈 #126), PR #129(이슈 #128)이다 — 647b6f8...ede6312 에서 바뀐 코드 파일은 max9296.c·max9296_fsync_grid.h·max9296_csi_rate.h 와 그 시험이다. #120: FSYNC 펄스를 절대 시각 격자에 실시간 우선순위로 내고(fsync_grid, 기본 1) 모든 모드에서 AP1302 트리거 불일치 한도 0x6112/0x6116 을 0 으로 쓴다(trigger_no_skip, 기본 1). 읽기 전용 계수 fsync_pulses·fsync_late·fsync_lat_hist 와 fsync_spin_us 가 더해졌다. #126: csi_rate — 0(기본)은 모드 표 그대로, 10 은 역직렬화기 CSI 출력을 레인당 1000 Mbps 로 내고 0x0331 을 0xA0 으로 쓴다. #128: 0x0331 행이 없는 단일 채널 표에도 0x0320 행 뒤에 0x0331=0xA0 을 더 쓴다(기준 보드 .4 2채널 FHD15·4채널 FHD30 시작 각 6/6, 수신 오류 증가 없음). 이 패키지는 dist/pim/etc/modprobe.d/max9296.conf 로 csi_rate=10 과 펌웨어 v4l-ap1302-ar0234-450c.fw 를 준다. 빌드 경고 15건, 오류 0건. 모드 표 fps 처리(#122) 등 기존 기능 설명은 647b6f8 배포 노트(커밋 b79245e)를 따른다. 2026-12-23: 같은 8b36f5b 를 컨테이너 안 경로 /usr/src/max9296 에서 다시 빌드했다. 직전 바이너리의 경고용 문자열과 디버그 정보에 들어 있던 PC 작업 폴더 경로가 없다. .text·.data 와 srcversion 은 직전 빌드와 같고, 메모리에 올라가는 섹션 중 다른 것은 build-id 와 경로 문자열(.rodata.str*)뿐이다. 빌드 경고 15건, 오류 0건. 사내 1.0.0.15 패키지와 같은 파일이다.",
+      "note": "MAX9296 8f9337f 빌드다(SW_VERSION 은 2.12 그대로라 module_version 도 2.12, srcversion 3FF0C784501950EB98B4452). 직전 배포본(00212b5)과의 드라이버 소스 차이는 jhw7500/max9296 PR #148(이슈 #147)뿐이다. 00212b5...8f9337f 에서 바뀐 드라이버 파일은 max9296.c 와 max9296_360p_policy.h 이고 나머지는 시험, 문서, 기록이다. #147: 1920x1080·3840x1080 모드의 fps 경고 문턱을 30 에서 50 으로 올려 31~50fps 요청에 over mode max 경고가 남지 않는다. 레지스터 쓰기와 모듈 인자는 00212b5 과 같다. 직전 배포본처럼 /usr/src/max9296 경로에서 빌드했다. 빌드 경고 15건, 오류 0건. 이전 기록 — MAX9296 00212b5 빌드다(SW_VERSION 은 2.12 그대로라 module_version 도 2.12, srcversion 64E95D0E1D295EEF20DCFC0). 직전 배포본(a7a6fc4)과의 드라이버 소스 차이는 jhw7500/max9296 PR #146(이슈 #143)뿐이다. a7a6fc4...00212b5 에서 바뀐 코드 파일은 max9296.c 와 그 시험, update_bin.sh(PR #145)이다. #143: 펌웨어를 보내다 끊긴 조각만 다시 보내고(조각마다 최대 5번, 적재 한 번에 최대 20번), 적재 뒤 카메라마다 펌웨어가 온전히 들어갔는지 확인한다. 온전하지 않으면 prepare 가 EIO 로 끝난다. 모듈 인자 이름은 a7a6fc4 과 같고, 새로 쓰는 커널 심볼은 _dev_warn 하나다. 직전 배포본처럼 /usr/src/max9296 경로에서 빌드해 PC 작업 폴더 경로가 없다. 같은 방법으로 다시 빌드한 a7a6fc4 는 직전 배포본과 바이트까지 같았다. 빌드 경고 15건, 오류 0건. 이전 기록 — MAX9296 a7a6fc4 빌드다(SW_VERSION 은 2.12 그대로라 module_version 도 2.12, srcversion 6B28CF7DA6E556C7B8CDAFE). 직전 배포본(8b36f5b)과의 드라이버 소스 차이는 jhw7500/max9296 PR #140 과 PR #141(이슈 #139)이다. 8b36f5b...a7a6fc4 에서 바뀐 코드 파일은 max9296.c 와 그 시험이다. #140: set_fmt 가 field 를 항상 V4L2_FIELD_NONE 으로 정한다. #141: health_raw 의 채널마다 video_lock(status·errno·pipe)을 더한다. 활성 채널마다 레지스터 하나를 샘플당 한 번 읽고, 쓰기와 재시도는 없다. schema 는 1 그대로다. 모듈 인자 이름은 8b36f5b 과 같다. 직전 배포본처럼 /usr/src/max9296 경로에서 빌드해 PC 작업 폴더 경로가 없다. 같은 방법으로 다시 빌드한 8b36f5b 는 직전 배포본과 바이트까지 같았다. 빌드 경고 15건, 오류 0건. 이전 기록 — MAX9296 8b36f5b 빌드다(SW_VERSION 은 2.12 그대로라 module_version 도 2.12, srcversion A533DCF9DA5C6F81E61F1D6). 직전 배포본(ede6312)과의 드라이버 소스 차이는 jhw7500/max9296 PR #132(이슈 #124)와 PR #134(이슈 #133)이다. ede6312...8b36f5b 에서 바뀐 코드 파일은 max9296.c·max9296_exposure_policy.h·max9296_360p_policy.h 와 그 시험이다. 그 밖의 커밋(#130·#131)은 .github 만 바꾼다. #124: 30fps 를 넘어도 캐시 재생이 노출 시드를 쓰고, 공유 exp_time 을 프레임 주기의 80%(round(800000/fps) us)로 자르며, 잘랐으면 exposure seed capped 경고를 남긴다. #133: 1280x720 모드의 fps 상한(MAX9296_HD_MAX_FPS)을 60 에서 100 으로 올린다. 모듈 인자 이름은 ede6312 과 같다. 빌드 경고 15건, 오류 0건. 이전 기록 — MAX9296 ede6312 빌드다(SW_VERSION 은 2.12 그대로라 module_version 도 2.12, srcversion BBAD9A7B96B91881E80785C). 직전 배포본(647b6f8)과의 드라이버 소스 차이는 jhw7500/max9296 PR #125(이슈 #120), PR #127(이슈 #126), PR #129(이슈 #128)이다 — 647b6f8...ede6312 에서 바뀐 코드 파일은 max9296.c·max9296_fsync_grid.h·max9296_csi_rate.h 와 그 시험이다. #120: FSYNC 펄스를 절대 시각 격자에 실시간 우선순위로 내고(fsync_grid, 기본 1) 모든 모드에서 AP1302 트리거 불일치 한도 0x6112/0x6116 을 0 으로 쓴다(trigger_no_skip, 기본 1). 읽기 전용 계수 fsync_pulses·fsync_late·fsync_lat_hist 와 fsync_spin_us 가 더해졌다. #126: csi_rate — 0(기본)은 모드 표 그대로, 10 은 역직렬화기 CSI 출력을 레인당 1000 Mbps 로 내고 0x0331 을 0xA0 으로 쓴다. #128: 0x0331 행이 없는 단일 채널 표에도 0x0320 행 뒤에 0x0331=0xA0 을 더 쓴다(기준 보드 .4 2채널 FHD15·4채널 FHD30 시작 각 6/6, 수신 오류 증가 없음). 이 패키지는 dist/pim/etc/modprobe.d/max9296.conf 로 csi_rate=10 과 펌웨어 v4l-ap1302-ar0234-450c.fw 를 준다. 빌드 경고 15건, 오류 0건. 모드 표 fps 처리(#122) 등 기존 기능 설명은 647b6f8 배포 노트(커밋 b79245e)를 따른다. 2026-12-23: 같은 8b36f5b 를 컨테이너 안 경로 /usr/src/max9296 에서 다시 빌드했다. 직전 바이너리의 경고용 문자열과 디버그 정보에 들어 있던 PC 작업 폴더 경로가 없다. .text·.data 와 srcversion 은 직전 빌드와 같고, 메모리에 올라가는 섹션 중 다른 것은 build-id 와 경로 문자열(.rodata.str*)뿐이다. 빌드 경고 15건, 오류 0건. 사내 1.0.0.15 패키지와 같은 파일이다.",
       "required_strings": [
         "dev_attr_prepare",
         "max9296_prepare_adopt_power_locked",
@@ -258,16 +259,17 @@
       "arch": "aarch64",
       "source": {
         "repo": "jhw7500/imx-gst",
-        "commit": "5ea8b13",
+        "commit": "312c82c",
         "build": "./make-for-imx8 clean && ./make-for-imx8 (Yocto SDK 5.10-hardknott, cortexa53-crypto-poky-linux; meson cross, Yocto 와 같은 인자로 strip)"
       },
       "required_strings": [
         "gst_rtsp_session_dup_media",
         "removing bus watch",
-        "Now blocking on gap event"
+        "Now blocking on gap event",
+        "no data after the seek"
       ],
-      "note": "gst-rtsp-server 1.18.0 + upstream 1.18.1~1.18.6 결함 수정 11건(imx-gst#1). 보드 순정 /usr/lib/libgstrtspserver-1.0.so.0.1800.0 은 어느 dpkg 패키지도 소유하지 않아, 덮어쓰면 제거·다운그레이드 때 dpkg 가 지워 순정본까지 잃는다. 그래서 교체본은 /usr/local/lib 에 두고, /etc/ld.so.conf.d/00-pim.conf 가 이미지의 01-yocto.conf(/usr/lib)보다 먼저 처리되게 해 이쪽을 먼저 찾게 한다. 제거·다운그레이드 때는 이 파일만 사라지고 순정본으로 돌아간다. 이 라이브러리를 쓰는 gstApp·streamApp·libpirtspstream·libpiwriter·gst-variable-rtsp-server·libgstrtspclientsink 는 재시작해야 새 파일을 쓴다. required_strings 는 패치가 더한 심볼·로그 문자열로 순정에는 없다.",
-      "sha256": "533e6deffffc85a0aa0e8d712f0ec9b2d5c892543ede1cc0de432283b0786ee1",
+      "note": "gst-rtsp-server 1.18.0 + upstream 1.18.1~1.18.6 결함 수정 11건(imx-gst#1) + 되감기(seek)가 되는 소스를 여러 시청자가 겹쳐 볼 때 서버가 죽거나 멈추던 것의 자체 수정(imx-gst#5, upstream 에 없음)이다. 보드 순정 /usr/lib/libgstrtspserver-1.0.so.0.1800.0 은 어느 dpkg 패키지도 소유하지 않아, 덮어쓰면 제거·다운그레이드 때 dpkg 가 지워 순정본까지 잃는다. 그래서 교체본은 /usr/local/lib 에 두고, /etc/ld.so.conf.d/00-pim.conf 가 이미지의 01-yocto.conf(/usr/lib)보다 먼저 처리되게 해 이쪽을 먼저 찾게 한다. 제거·다운그레이드 때는 이 파일만 사라지고 순정본으로 돌아간다. 이 라이브러리를 쓰는 gstApp·streamApp·libpirtspstream·libpiwriter·gst-variable-rtsp-server·libgstrtspclientsink 는 재시작해야 새 파일을 쓴다. required_strings 는 패치가 더한 심볼·로그 문자열로 순정에는 없다.",
+      "sha256": "8bf183b3fc537db72a9d1db906103f0273b0ee4dbbff835fbcefbf0c83680084",
       "size": 424064
     },
     {

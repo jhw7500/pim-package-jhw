@@ -1,6 +1,55 @@
 # PIM Package Release Notes
 
-## Unreleased (2026-12-25)
+## Unreleased (2026-12-27)
+
+### 1.0.0.20 — RTSP channels no longer stay without video, events copy every enabled camera, no warning up to 50 fps at 1080p (issues #349, gstApp#191, gstApp#192, max9296#147, imx-gst#5)
+
+- Package version is `1.0.0.20`. `dpkg --compare-versions 1.0.0.20 gt 1.0.0.19` is true.
+- The change history in `DEBIAN/control` has a `1.0.0.20` line.
+- Seven files differ from 1.0.0.19: `control`, `gstApp`, `libgstrtspserver-1.0.so.0.1800.0`, `max9296.ko`, `ord`, `vsd` and
+  `V4L2_CTRL_GUIDE.md`.
+- Checked on one development board (four cameras, 1920x1080 at 30 fps, H.265), installed over 1.0.0.19 and rebooted once. All four cameras
+  were ready on the first try, and camera and network settings were unchanged.
+  - #192: one viewer per channel connected, waited for the first picture and left, over and over. With 1.0.0.19 the picture did not come in 5
+    of 3,387 openings (13 minutes). With 1.0.0.20 it came in all 7,882 openings (31 minutes). It took about 0.9 s (median) in both. With
+    1.0.0.20, 3,800 connections of overlapping viewers did not fail either.
+  - During these connections, all 108 files of the four channels from the fifth minute after the reboot on (27 minutes) had 1800 frames. In
+    the first five minutes some files are 1 to 7 frames short while the cut settles, but every channel has the same total, 9,150 frames.
+  - CPU (4 cores = 100%, 60 s) was 20.0% for the board and 9.9% for gstApp during the connections (19.7% and 9.8% with 1.0.0.19), and 14.0% and
+    6.4% without viewers.
+  - The memory of the app (RSS) stayed about the same: 96,108 kB after 3,824 openings and 97,152 kB after 7,625.
+- **gstApp `0a3292d`** (was `e7069cb`). The app code changes are jhw7500/gstApp#193 (issue #191) and #194 (issue #192). Recording, capture
+  and settings are unchanged.
+  - #192: when a viewer connected, a frame that the app fed while the stream was still opening could get a wrong time. The channel then
+    sent control packets only, without video, until every viewer had left. The app now feeds a stream only after it plays. With the app's
+    code and this package's RTSP library on a PC, the old code stopped 45 times in 5,081 openings and the new code 0 times in 7,247.
+  - #191: each newly opened stream left one RTP session behind, so memory kept growing. It no longer does. On one development board (four
+    cameras) with only the app replaced, 200 openings added 4,964 kB of memory in use before the fix and none after it. Joining a channel
+    that someone already watches did not add memory before either.
+- **RTSP library `312c82c`** (was `5ea8b13`). The server no longer aborts or hangs when several viewers open a seekable source, such as a
+  file, at the same time (imx-gst#5). The channels of gstApp do not seek, so they never had this problem. It matters when another RTSP
+  server is built on this library. `gst-rtsp-server/UPSTREAM.md` in that repository lists the remaining limits.
+- **ORD event copy (#349).** When the files of the event minute cannot all be copied by name (one camera has no file, or `target_copy` is
+  off), ORD copies the most recent files by count. It took the number of enabled cameras as 0, copied only one file, the share of the
+  subtitles, and answered success. It now counts the enabled cameras. For a camera without a file, a file of an earlier minute can be
+  copied to `event` in its place.
+  - When the SD card is over its limit and `recycle` is empty, one cycle now deletes as many files as there are cameras plus subtitles,
+    instead of one.
+- **vsd (#349).** When vsd died while it stored a password, its lock file stayed, and every password change or reset failed until a reboot.
+  vsd now removes that file when it starts.
+- **max9296 `8f9337f`** (was `00212b5`). The only driver source change is jhw7500/max9296#148 (issue #147). The frame rate warning of
+  1920x1080 starts above 50 instead of 30, so requests of 31 to 50 fps no longer log `over mode max`. Requests of 51 to 120 still warn and
+  go on, and 0 and 121 or more are still refused.
+  - On one development board (four cameras), ten minutes of 1920x1080 at 50 fps with this file logged no such line (11 with the previous
+    driver). It received 49.8 to 49.9 fps. CPU (4 cores = 100%) was 31.3 to 31.6% for the board and 11.5 to 11.6% for gstApp.
+- **Packaged driver guide** (`/opt/pim/docs/V4L2_CTRL_GUIDE.md`): the mode maximum of 1920x1080 is 50 in the table, section 3.3, the
+  supported range and section 5, with the measurement and its conditions.
+- **Manifest.** The RTSP library entry requires the string `no data after the seek`, and the gstApp entry requires
+  `rtsp_appsrc_is_playing`, the name of the function that the #192 fix added. The previous files have neither. The gstApp name is in its
+  debug information. The #191 fix adds no string, so it cannot be checked this way.
+- **Build guide.** `docs/imx-vpu/build-deploy.md` named a script that does not exist. It now says `./make-for-imx8.sh reconf`.
+- **Tests.** Added `test/ord/event_copy_test.sh`, and adjusted `test/ord/disk_cleanup_test.sh` and `test/vsd/save_reply_test.sh` to the new
+  behaviour. Run them locally: CI does not build ORD or vsd.
 
 ### 1.0.0.19 — Interrupted camera firmware transfers go on, camera service after an SD recovery, complete vsd password changes (issues #344, #345, max9296#143)
 
