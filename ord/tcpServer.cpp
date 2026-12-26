@@ -1186,6 +1186,7 @@ int CTCPServer::get_json_config()
 	if (json_object_get_value(hobj, "tmp_path", &tmp_str) == 0) snprintf(vhlConf.tmp_path, sizeof(vhlConf.tmp_path), "%s", tmp_str);
 	if (json_object_get_value(hobj, "muxer", &tmp_str) == 0) snprintf(vhlConf.muxer, sizeof(vhlConf.muxer), "%s", tmp_str);
 
+	_TOrdConf.cameraNum = 0;
     for(i=0; i<4; i++)
     {
 		sprintf(str, "i2c%d", i/2? 1:2);
@@ -1193,6 +1194,7 @@ int CTCPServer::get_json_config()
 		sprintf(str, "ch%d", i);
         vobj = json_object_object_get(sobj, str);
         json_object_get_value(vobj, "enable", &vhlConf.camConfig[i].enable);
+		if(vhlConf.camConfig[i].enable) _TOrdConf.cameraNum++;
         json_object_get_value(vobj, "hflip", &vhlConf.camConfig[i].hflip);
         json_object_get_value(vobj, "vflip", &vhlConf.camConfig[i].vflip);
         json_object_get_value(vobj, "bps", &vhlConf.camConfig[i].bps);

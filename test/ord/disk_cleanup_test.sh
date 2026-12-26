@@ -89,14 +89,14 @@ run_case() {
         put old_20261201_100000-ch0.mp4.backup.1 $((T0 + 90003)); start VD3001 10 95 50; passes 2
         want "reports kept" "$(top 'report_*') $(top 'my_*') $(top '-n_*') $(top '*.backup.1') $(recycled '*.txt')" "1 1 1 1 0"
         want "hour recycled" "$(recycled 'VD3001_20261201_10*') $(top 'VD3001_*')" "9 9" ;;
-    full_note_oldest)       # over the use limit with an empty recycle: the oldest recording goes, not the note
+    full_note_oldest)       # over the use limit with an empty recycle: the oldest minute (two cameras and srt) goes, not the note
         put site-notes.txt $T0 6000000; hour VD3001 10 4000000; hour VD3001 11 4000000; start VD3001 1000 50 90; passes 2
         want "note kept" "$(top site-notes.txt)" 1
-        want "only the oldest recording gone" "$(top VD3001_20261201_100000-ch0.mp4) $(top 'VD3001_*')" "0 17" ;;
+        want "only the oldest minute gone" "$(top 'VD3001_20261201_1000*') $(top 'VD3001_*')" "0 15" ;;
     full_unsafe_name)
         put '현장 메모.txt' $T0 6000000; hour VD3001 10 4000000; hour VD3001 11 4000000; start VD3001 1000 50 90; passes 2
         want "file kept" "$(top '*.txt')" 1
-        want "only the oldest recording gone" "$(top VD3001_20261201_100000-ch0.mp4) $(top 'VD3001_*')" "0 17" ;;
+        want "only the oldest minute gone" "$(top 'VD3001_20261201_1000*') $(top 'VD3001_*')" "0 15" ;;
     full_only_notes)        # nothing it may delete: keep every file and keep running
         for i in 1 2 3 4 5 6 7; do put "note$i.bak" $((T0 + i)) 8000000; done; start VD3001 1000 50 90; passes 2
         want "all kept" "$(top 'note*.bak')" 7 ;;
@@ -118,7 +118,7 @@ run_case() {
     event_large_other)      # the event limit is for recordings; another program's data must not push them out
         put event/journal.wt $T0 20000000; hour event/evt_VD3001 10 500000; start VD3001 1000 95 10; passes 2
         want "nothing removed" "$(in_event journal.wt) $(in_event 'evt_*')" "1 9" ;;
-    # The cases below hold before and after the change.
+    # The cases below are not about that change.
     plain_count)
         hour VD3001 10; hour VD3001 11; put "VD3001_20261201_100300-vib.bin" $((T0 + 36200)); start VD3001 10 95 50; passes 2
         want "oldest hour recycled" "$(recycled 'VD3001_20261201_10*') $(top 'VD3001_*')" "10 9"
@@ -136,7 +136,7 @@ run_case() {
     plain_full_second_copy)
         for i in 0 1 2 3 4 5 6; do put "VD3001_20261201_100${i}00-ch0.mp4.ramdup.179603600$i" $((T0 + 36000 + i * 60)) 8000000; done
         minute VD3001 11 00 $((T0 + 39600)); start VD3001 1000 50 90; passes 2
-        want "oldest copy gone, recordings kept" "$(top '*.ramdup.*') $(top 'VD3001_20261201_11*')" "6 3" ;;
+        want "three oldest copies gone, recordings kept" "$(top '*.ramdup.*') $(top 'VD3001_20261201_11*')" "4 3" ;;
     plain_full_recycle)
         mkdir -p "$SD/recycle/20261130_09" "$SD/recycle/20261130_10"
         put recycle/20261130_09/VD3001_20261130_090000-ch0.mp4 $T0 30000000; put recycle/20261130_10/VD3001_20261130_100000-ch0.mp4 $T0 10000000
