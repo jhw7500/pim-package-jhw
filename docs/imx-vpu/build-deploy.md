@@ -67,7 +67,7 @@ wrapper에는 H.264/HEVC profile·level 검증 경로가 포함된다. 이 문�
 ```bash
 cd ~/ai/opencode/projects/imx-vpu
 ./setup-deps.sh
-./build.sh reconf
+./make-for-imx8.sh reconf
 
 # SDK strip 적용 후 반영(wrapper 소스가 그대로면 플러그인만)
 cp imx-gst1.0-plugin/build/plugins/vpu/libgstvpu.so \
